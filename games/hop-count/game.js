@@ -124,7 +124,7 @@ function tipFor(stage, pos, commandMode) {
     case 2:
       return `Follow the coins from top right to the pad bottom left. Your index finger reaches from ${kbd('j')} to ${kbd('h')} and comes straight back.`;
     case 3:
-      return `Now the way back along the coins, with two new fingers: middle on ${kbd('k')} to go up, ring on ${kbd('l')} to go right.`;
+      return `Now the way back along the coins, with two new fingers: middle on ${kbd('k')} to go up, ring on ${kbd('l')} to go right. ${kbd('h')} and ${kbd('j')} still work.`;
     case 4:
       return `All four keys, one finger each: ${kbd('h')}${kbd('j')}${kbd('k')}${kbd('l')}. There is a coin on every road, so cross them one line at a time.`;
     case 5:
@@ -430,6 +430,7 @@ export function createHopCount(host, api, params = {}) {
               <tr><td>${keys('2', d)}</td><td>leap 2 lines in one move <small>needs a spring: step on the yellow arrows first</small></td></tr>
               <tr><td>score</td><td>${LINE_POINTS} a line you land on, ${COIN_POINTS} a coin <small>plus bonuses for speed and for using few keys</small></td></tr>
               <tr><td>${kbd('Esc')}</td><td>forget a half-typed count or command</td></tr>
+              <tr><td>${kbd('u')}</td><td>undo the stage and play it again</td></tr>
             </table>
           </section>
           <section>
@@ -514,6 +515,7 @@ export function createHopCount(host, api, params = {}) {
 
   function loadStage(n, from) {
     const stage = buildStage(n, from);
+    g.stageStart = { score: g.score, lives: g.lives, from }; // for `u`
     g.stage = stage;
     g.stageT = 0;
     g.pos = { row: stage.startRow, col: stage.startCol };
@@ -632,7 +634,7 @@ export function createHopCount(host, api, params = {}) {
           .join('')}
         <tr class="is-total"><td>stage</td><td>${extraLife ? 'extra life' : ''}</td><td data-el="tallyTotal">0</td></tr>
       </table>
-      <p class="is-foot">${kbd('Enter')} next stage</p>`);
+      <p class="is-foot">${kbd('Enter')} next stage &nbsp; ${kbd('u')} undo and replay</p>`);
     ui.message(`"${stage.file}" written`, 'info');
     refreshPrompt();
   }
@@ -660,6 +662,20 @@ export function createHopCount(host, api, params = {}) {
     if (g.phaseT > t.count * TALLY_STEP + TALLY_HOLD) {
       nextStage();
     }
+  }
+
+  /**
+   * `u`. Undo the stage: everything it earned or cost is put back and it
+   * opens again from its first line. Lives lost stay lost.
+   */
+  function undoStage() {
+    const start = g.stageStart;
+    g.score = start.score;
+    g.lives = Math.min(g.lives, start.lives);
+    loadStage(g.stage.n, start.from);
+    openStage();
+    audio.reveal();
+    ui.message(`Stage undone. "${g.stage.file}" is as you found it.`, 'info');
   }
 
   function nextStage() {
@@ -1720,6 +1736,8 @@ export function createHopCount(host, api, params = {}) {
       if (g.phase === 'clear') {
         if (ev.type === 'enter' && g.phaseT > 0.4) {
           nextStage();
+        } else if (ev.type === 'unknown' && ev.key === 'u') {
+          undoStage();
         }
         return;
       }
@@ -1735,6 +1753,10 @@ export function createHopCount(host, api, params = {}) {
           break;
         case 'unknown':
           g.pendingCount = 0;
+          if (ev.key === 'u') {
+            undoStage();
+            break;
+          }
           audio.nope();
           if (ev.key.length === 1 && ev.key !== ' ') {
             ui.message(

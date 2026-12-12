@@ -74,7 +74,7 @@ describe('buildStage', () => {
 
   it('stage 3 runs bottom left to top right on k and l', () => {
     const stage = buildStage(3, { startCol: 2 });
-    expect(stage.keys).toEqual(['k', 'l']);
+    expect(stage.keys).toEqual(['h', 'j', 'k', 'l']);
     expect(stage.startRow).toBe(stage.rows.length - 1);
     expect(stage.startCol).toBe(2);
     expect(stage.goalRow).toBe(0);

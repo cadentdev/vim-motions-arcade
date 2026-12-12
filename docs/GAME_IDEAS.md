@@ -81,7 +81,7 @@ middle on `k`, ring on `l`, pinky on `;`.
 | ----- | ------------------ | --------------------------------- | ----------------------------------------- |
 | 1     | `j`, `:w`, `2j`    | straight down                     | Normal and Command mode, saving, one leap |
 | 2     | `j` `h`            | top right to a pad at bottom left | the index finger's reach to `h`           |
-| 3     | `k` `l`            | bottom left to a pad at top right | middle and ring fingers                   |
+| 3     | `h` `j` `k` `l`    | bottom left to a pad at top right | middle and ring fingers                   |
 | 4     | all four           | across, a coin on every road      | the whole hand                            |
 | 5     | + relative numbers | firewalls                         | reading the gutter: `3k`                  |
 | 6     | all                | thicker firewalls                 | bigger counts                             |
@@ -121,6 +121,9 @@ middle on `k`, ring on `l`, pinky on `;`.
   reward patience), a key bonus (300 at par, less 20 for each motion key over
   it) and 100 for a clean run. Par is about the fewest keys that take every
   coin, using counts for sideways runs. A tally card counts it all up.
+- **Undo.** `u` undoes the stage: its score and coins go back and it opens
+  again from its first line, during play or on the tally card. Lives lost
+  stay lost.
 - **Column ruler.** The bottom edge numbers the columns. From stage 2 it
   counts columns away from the player, ready to type as a count (`4h`);
   numbers past the longest count of 5 are dimmed.

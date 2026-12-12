@@ -73,7 +73,8 @@ const HAND_MADE = {
 
 /** Which motion keys each stage allows. Later stages allow everything. */
 const ALL_KEYS = ['h', 'j', 'k', 'l', '0', '$'];
-const STAGE_KEYS = { 1: ['j'], 2: ['j', 'h'], 3: ['k', 'l'] };
+// Stage 3 adds k and l and keeps h and j: taking keys away again felt wrong.
+const STAGE_KEYS = { 1: ['j'], 2: ['j', 'h'], 3: ['h', 'j', 'k', 'l'] };
 
 /** The stage in which a key is first allowed in a stage that uses it. */
 export const KEY_UNLOCKS = { j: 1, h: 2, k: 3, l: 3, 0: 4, $: 4 };
