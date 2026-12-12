@@ -430,7 +430,7 @@ export function createHopCount(host, api, params = {}) {
               <tr><td>${keys('2', d)}</td><td>leap 2 lines in one move <small>needs a spring: step on the yellow arrows first</small></td></tr>
               <tr><td>score</td><td>${LINE_POINTS} a line you land on, ${COIN_POINTS} a coin <small>plus bonuses for speed and for using few keys</small></td></tr>
               <tr><td>${kbd('Esc')}</td><td>forget a half-typed count or command</td></tr>
-              <tr><td>${kbd('u')}</td><td>undo the stage and play it again</td></tr>
+              <tr><td>${kbd('u')}</td><td>undo: go back to your last save</td></tr>
             </table>
           </section>
           <section>
@@ -491,6 +491,7 @@ export function createHopCount(host, api, params = {}) {
       intensity: n >= 6 ? 3 : n >= 3 ? 2 : 1,
     });
     grabSpring();
+    snapshot();
     refreshTip();
     updateHud();
   }
@@ -515,7 +516,6 @@ export function createHopCount(host, api, params = {}) {
 
   function loadStage(n, from) {
     const stage = buildStage(n, from);
-    g.stageStart = { score: g.score, lives: g.lives, from }; // for `u`
     g.stage = stage;
     g.stageT = 0;
     g.pos = { row: stage.startRow, col: stage.startCol };
@@ -580,6 +580,7 @@ export function createHopCount(host, api, params = {}) {
       audio.save();
       burst(g.pos.row, g.pos.col, C.mint, 14, 0.8);
       float(g.pos.row, g.pos.col, 'saved', C.mint);
+      snapshot();
       ui.message(`"${g.stage.file}" written at line ${g.pos.row + 1}`, 'info');
     }
     refreshTip();
@@ -634,7 +635,7 @@ export function createHopCount(host, api, params = {}) {
           .join('')}
         <tr class="is-total"><td>stage</td><td>${extraLife ? 'extra life' : ''}</td><td data-el="tallyTotal">0</td></tr>
       </table>
-      <p class="is-foot">${kbd('Enter')} next stage &nbsp; ${kbd('u')} undo and replay</p>`);
+      <p class="is-foot">${kbd('Enter')} next stage</p>`);
     ui.message(`"${stage.file}" written`, 'info');
     refreshPrompt();
   }
@@ -664,18 +665,55 @@ export function createHopCount(host, api, params = {}) {
     }
   }
 
+  /** Remember the run as it stands, for `u` to come back to. */
+  function snapshot() {
+    g.saved = {
+      pos: { ...g.pos },
+      score: g.score,
+      taken: g.stage.bits.map((bit) => bit.taken),
+      lines: [...g.lines],
+      charge: g.stage.charge,
+      keys: g.keys,
+      progress: g.progress,
+    };
+  }
+
   /**
-   * `u`. Undo the stage: everything it earned or cost is put back and it
-   * opens again from its first line. Lives lost stay lost.
+   * `u`. Undo everything since the last save: you are back on that line, and
+   * the coins, score and keys since then are as they were. Lives lost stay
+   * lost, and the clock keeps running.
    */
-  function undoStage() {
-    const start = g.stageStart;
-    g.score = start.score;
-    g.lives = Math.min(g.lives, start.lives);
-    loadStage(g.stage.n, start.from);
-    openStage();
+  function undo() {
+    if (!g.dirty) {
+      audio.nope();
+      ui.message('Already at oldest change', 'info');
+      return;
+    }
+    const was = g.saved;
+    g.pos = { ...was.pos };
+    g.from = { ...was.pos };
+    g.hopT = 1;
+    g.score = was.score;
+    g.stage.bits.forEach((bit, i) => {
+      bit.taken = was.taken[i];
+    });
+    g.lines = new Set(was.lines);
+    g.stage.charge = was.charge;
+    g.keys = was.keys;
+    g.progress = was.progress;
+    g.pendingCount = 0;
+    g.dirty = false;
+    g.ghosts.length = 0;
     audio.reveal();
-    ui.message(`Stage undone. "${g.stage.file}" is as you found it.`, 'info');
+    burst(g.pos.row, g.pos.col, C.mint, 12, 0.8);
+    ui.message(
+      g.stage.checkpoint
+        ? `Undone. Back to your last save, line ${g.pos.row + 1}.`
+        : 'Undone. Nothing saved yet, so back to the first line.',
+      'info'
+    );
+    refreshTip();
+    updateHud();
   }
 
   function nextStage() {
@@ -1736,8 +1774,6 @@ export function createHopCount(host, api, params = {}) {
       if (g.phase === 'clear') {
         if (ev.type === 'enter' && g.phaseT > 0.4) {
           nextStage();
-        } else if (ev.type === 'unknown' && ev.key === 'u') {
-          undoStage();
         }
         return;
       }
@@ -1754,7 +1790,7 @@ export function createHopCount(host, api, params = {}) {
         case 'unknown':
           g.pendingCount = 0;
           if (ev.key === 'u') {
-            undoStage();
+            undo();
             break;
           }
           audio.nope();

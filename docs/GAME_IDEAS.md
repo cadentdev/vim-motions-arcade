@@ -121,9 +121,10 @@ middle on `k`, ring on `l`, pinky on `;`.
   reward patience), a key bonus (300 at par, less 20 for each motion key over
   it) and 100 for a clean run. Par is about the fewest keys that take every
   coin, using counts for sideways runs. A tally card counts it all up.
-- **Undo.** `u` undoes the stage: its score and coins go back and it opens
-  again from its first line, during play or on the tally card. Lives lost
-  stay lost.
+- **Undo.** `u` undoes everything since the last save: you are back on that
+  line (or the first line, before any save) and the coins, score and key
+  count since then are as they were. Lives lost stay lost and the clock keeps
+  running. With nothing to undo it answers `Already at oldest change`.
 - **Column ruler.** The bottom edge numbers the columns. From stage 2 it
   counts columns away from the player, ready to type as a count (`4h`);
   numbers past the longest count of 5 are dimmed.
