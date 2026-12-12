@@ -1,0 +1,162 @@
+# Arcade game ideas
+
+**Status:** living document · started December 2026
+
+The arcade is a set of small, stand-alone browser games. Each one borrows the
+_idea_ of a classic arcade game, gives it a modern look, and is built so that
+one specific vim skill is the winning strategy. The goal is muscle memory, and
+the first audience is complete beginners.
+
+The prototypes live in [`games/`](../games). They are separate from the
+original game in `src/`, which stays as it is.
+
+## Run the prototypes
+
+```bash
+npm install
+npm run dev
+```
+
+Then open:
+
+- `http://localhost:3000/games/` for the arcade lobby
+- `http://localhost:3000/games/hop-count/` for Hop Count on its own page
+- `http://localhost:3000/games/hop-count/?stage=6` to start on a given stage
+
+There is no build step for the prototypes. Any static file server pointed at
+`games/` also works.
+
+## Design rules
+
+1. **The playfield is a text buffer.** Games are monospace grids with a
+   line-number gutter, so motions behave as they do in vim and the skill
+   transfers to a real editor.
+2. **The efficient motion must be the winning move.** If mashing `hjkl` still
+   wins, nobody learns anything. Each game needs a mechanic that makes the
+   target skill necessary. In Hop Count, firewalls cannot be walked on, so a
+   count is the only way across.
+3. **One shared engine, no other shared infrastructure.** Games share a key
+   parser, a sound engine and a thin shell (status line, command line). No
+   menus, saves or accounts.
+4. **vim's own interface is the interface.** A status line shows the mode and
+   file, pending keys appear where `showcmd` puts them, and errors read like
+   vim's (`E492: Not an editor command`).
+5. **Every screen can be quit with `:q`.** `:q` leaves a game, and `:q` in the
+   lobby leaves the arcade. `ZZ` and `ZQ` work too. Quitting vim is the first
+   thing beginners need to learn.
+6. **Arrow keys are off.** Pressing one plays a buzzer and shows which of
+   `h j k l` to use instead.
+7. **Sound on every action.** All audio is synthesized with Web Audio, so
+   there are no asset files. Moves climb a scale, so a clean run plays a tune.
+8. **Modern look.** Old arcade games are the inspiration for the mechanics,
+   not the visuals: large display type, a small cast of colors, smooth motion.
+
+## The games
+
+Listed in teaching order. Only Hop Count is built.
+
+| #   | Game             | Inspired by     | Skill                               |
+| --- | ---------------- | --------------- | ----------------------------------- |
+| 1   | Hop Count        | Frogger         | `h j k l`, counts, relative numbers |
+| 2   | Pellet Maze      | Pac-Man         | `h j k l`, `w b e`                  |
+| 3   | Ledge Runner     | side-scrollers  | `w e b`, `W E B`, `f t ; ,`         |
+| 4   | Column Command   | Space Invaders  | `f F t T`, `0 ^ $`                  |
+| 5   | Paragraph Plunge | descent games   | `{ }`, `Ctrl-d`, `Ctrl-u`, `%`      |
+| 6   | Search & Destroy | Missile Command | `/ ? n N * #`                       |
+| 7   | Delete Defense   | falling blocks  | `x dw dd D`, `.`                    |
+| 8   | Bracket Blaster  | Bomberman       | text objects: `di(`, `ca"`, `dap`   |
+| 9   | Waypoint Courier | delivery games  | marks and the jumplist              |
+
+### 1. Hop Count (built)
+
+Cross a busy file from one safe line to the other. Roads carry moving tokens
+(`null`, `TODO`, `=>`); touching one costs a life. Each crossing ends on a
+`:w` line, and the next stage runs the other way, so `j` gets as much practice
+as `k`.
+
+- Stages 1 to 3 use only `h j k l`. Gold bits on the roads reward `h` and `l`.
+- Stage 4 switches on `:set relativenumber` and introduces firewalls: lines
+  that cannot be stood on. The only way past is a count, such as `2j`.
+- While a count is pending, the board outlines where each direction would
+  land, and the matching gutter number lights up.
+- Leaps are capped at 5 lines so that `99k` cannot skip a stage.
+- Scoring rewards progress, bits, counted leaps, speed and clean stages.
+
+Commands: `:q`, `:help`, `:restart`, `:mute`, `:music`,
+`:set relativenumber`, `:set norelativenumber`.
+
+### 2. Pellet Maze
+
+A maze made of words. `w`, `b` and `e` jump along a corridor and eat every
+pellet on the way. Chasers move on a clock, so one `w` outruns them where
+`llll` gets caught.
+
+### 3. Ledge Runner
+
+A long line of text scrolls sideways. Words are platforms and spaces are
+pits. `w` hops to the next platform, `e` runs to its edge, and `f{char}` is a
+long jump to a marked ledge, with `;` to repeat it. Punctuation makes small
+stepping stones, which is how `w` and `W` come to feel different.
+
+### 4. Column Command
+
+You sit on the bottom line and letters descend. `fq` slides you under the `q`
+and fires; `;` fires at the next one. Shields make `t` (stop one short)
+useful.
+
+### 5. Paragraph Plunge
+
+A tall file scrolls upward. Blank lines are floors: `}` drops to the next
+one, and `Ctrl-d` is a risky half-page fall. Matched brackets are elevators
+ridden with `%`.
+
+### 6. Search & Destroy
+
+Words fall toward your city. `/war` locks onto the nearest match, `n` and `N`
+cycle targets, and `*` hits every copy of the word under the cursor.
+
+### 7. Delete Defense
+
+Lines of text descend with junk highlighted. Delete exactly the junk in the
+fewest keys (`x`, `dw`, `D`, `dd`, `dt;`). Repeating the last edit with `.`
+builds a combo.
+
+### 8. Bracket Blaster
+
+A code-shaped arena where enemies hide inside brackets and quotes. `di(`
+clears the inside; `da(` takes the walls too.
+
+### 9. Waypoint Courier
+
+Deliveries across a large map. Set marks at depots (`ma`) and jump back
+(`'a`); `Ctrl-o` retraces your steps.
+
+## Code layout
+
+```
+games/
+  index.html          lobby page
+  lobby.js            the game picker (a vim buffer: j k gg G Enter :q)
+  registry.js         the list of games; add a `load` function to make one playable
+  shared/
+    vim-keys.js       pure key parser: counts, motions, gg, ZZ, the : command line
+    audio.js          synthesized sound effects and music
+    arcade.js         shell: keyboard, status line, command line, screen switching
+    arcade.css        design tokens and all styles
+  hop-count/
+    index.html        stand-alone page
+    model.js          pure game rules (stages, traffic, moves)
+    game.js           rendering, sound and input
+tests/unit/arcade/    unit tests for the parser and the Hop Count model
+```
+
+### Adding a game
+
+1. Create `games/<id>/model.js` with the rules as pure functions, and test it.
+2. Create `games/<id>/game.js` exporting `create<Name>(host, api, params)`.
+   It returns `{ onEvent, onCommand, setPaused, destroy }`. The shell sends it
+   parsed vim events (`{ type: 'motion', key: 'j', count: 3 }`) and commands.
+3. Handle `q` in `onCommand` by calling `api.exit()`.
+4. Add a `load` function to the game's entry in `registry.js`, and a
+   stand-alone `index.html` beside the game.
+5. If the game needs new motions, pass them to `VimKeys` in the shell.

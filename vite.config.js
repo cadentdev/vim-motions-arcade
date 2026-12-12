@@ -13,6 +13,14 @@ export default defineConfig({
     sourcemap: true, // Enable source maps for debugging
     minify: 'esbuild',
     target: 'es2022',
+    rollupOptions: {
+      // The original game plus the arcade prototypes under games/
+      input: {
+        main: 'index.html',
+        arcade: 'games/index.html',
+        'hop-count': 'games/hop-count/index.html',
+      },
+    },
   },
 
   // Base public path

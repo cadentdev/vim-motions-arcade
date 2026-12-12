@@ -11,6 +11,8 @@
 
 [Play the Game](#) • [Read the Docs](./docs/) • [Report Bug](../../issues) • [Request Feature](../../issues)
 
+> **New:** arcade prototypes live in [`games/`](./games). Run `npm run dev` and open `/games/` to play Hop Count, the first one. See [docs/GAME_IDEAS.md](./docs/GAME_IDEAS.md) for the plan.
+
 ---
 
 ## 🎯 What is This?

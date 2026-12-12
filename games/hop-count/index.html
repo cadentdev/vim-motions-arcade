@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hop Count</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,100..800&family=Unbounded:wght@400..900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../shared/arcade.css" />
+  </head>
+  <body>
+    <div id="app" style="height: 100%"></div>
+    <script type="module">
+      import { boot } from '../shared/arcade.js';
+      import { createHopCount } from './game.js';
+
+      // Standalone: the game on its own page. `:q` leads to the quit screen.
+      boot({
+        root: document.getElementById('app'),
+        screens: {
+          'hop-count': (host, api) =>
+            createHopCount(host, api, {
+              stage: new URLSearchParams(window.location.search).get('stage'),
+            }),
+        },
+        start: 'hop-count',
+        home: 'quit',
+      });
+    </script>
+  </body>
+</html>
