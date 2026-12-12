@@ -77,6 +77,7 @@ button {
   height: 100%;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .vma-screen {
@@ -607,6 +608,7 @@ button {
   height: 100%;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 14px clamp(12px, 2.4vw, 28px) 10px;
   max-width: 1180px;
@@ -1323,6 +1325,19 @@ button {
 @media (max-width: 640px) {
   .hc-bonus {
     display: none;
+  }
+
+  .hc-hud {
+    gap: 10px;
+  }
+
+  .hc-title {
+    font-size: 15px;
+  }
+
+  .hc-lives i {
+    width: 12px;
+    height: 12px;
   }
 
   .hc-coach {

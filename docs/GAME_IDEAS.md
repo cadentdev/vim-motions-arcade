@@ -119,6 +119,9 @@ middle on `k`, ring on `l`, pinky on `;`.
   bonus (up to 300), a key bonus (300 at par, less 20 for each motion key over
   it) and 100 for a clean run. Par is about the fewest keys that take every
   coin, using counts for sideways runs. A tally card counts it all up.
+- **Column ruler.** The bottom edge numbers the columns. From stage 2 it
+  counts columns away from the player, ready to type as a count (`4h`);
+  numbers past the longest count of 5 are dimmed.
 - **Firewalls** cannot be stood on. A count is the only way across. While a
   count is pending, the board outlines where each direction would land.
 - **Counts are capped at 5**, the thickest firewall plus one.

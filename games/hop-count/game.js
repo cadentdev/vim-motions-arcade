@@ -39,6 +39,7 @@ const CAR_TINTS = ['#6cc7ff', '#b69cff', '#5ef2c2', '#f1ecff'];
 const MONO = '"Martian Mono", ui-monospace, Menlo, Consolas, monospace';
 
 const GUTTER = 2.6; // width of the line-number gutter, in cells
+const RULER = 0.8; // height of the column ruler under the board, in cells
 const START_LIVES = 3;
 const MAX_LIVES = 5;
 const BONUS_SECONDS = 25;
@@ -1049,13 +1050,16 @@ export function createHopCount(host, api, params = {}) {
       Math.min(
         70,
         Math.floor(
-          Math.min((view.w - 20) / (COLS + GUTTER), (view.h - 20) / rows)
+          Math.min(
+            (view.w - 20) / (COLS + GUTTER),
+            (view.h - 20) / (rows + RULER)
+          )
         )
       )
     );
     view.cell = cell;
     view.ox = Math.round((view.w - (COLS + GUTTER) * cell) / 2 + GUTTER * cell);
-    view.oy = Math.round((view.h - rows * cell) / 2);
+    view.oy = Math.round((view.h - (rows + RULER) * cell) / 2);
   }
 
   function drawRows() {
@@ -1242,6 +1246,47 @@ export function createHopCount(host, api, params = {}) {
       ctx.textAlign = 'right';
       ctx.fillText(String(g.stage.relnum ? away : r + 1), ox - cell * 0.6, y);
     }
+  }
+
+  /**
+   * The column ruler along the bottom edge. Where the stage can move
+   * sideways it counts columns away from the player, ready to type as a
+   * count (`4h`); the player's own column shows its real number.
+   */
+  function drawRuler() {
+    const { cell, ox, oy } = view;
+    const sideways = g.stage.keys.includes('h') || g.stage.keys.includes('l');
+    const size = Math.round(cell * 0.32);
+    const top = oy + g.stage.rows.length * cell;
+    const y = top + cell * RULER * 0.56;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = C.muted;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let c = 0; c <= COLS; c++) {
+      ctx.moveTo(ox + c * cell + 0.5, top + cell * 0.08);
+      ctx.lineTo(ox + c * cell + 0.5, top + cell * 0.2);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    for (let c = 0; c < COLS; c++) {
+      const away = Math.abs(c - g.pos.col);
+      const x = ox + c * cell + cell / 2;
+      if (away === 0) {
+        ctx.font = `800 ${size}px ${MONO}`;
+        ctx.fillStyle = C.tangerine;
+        ctx.fillText(String(c + 1), x, y);
+        continue;
+      }
+      const hot = sideways && g.pendingCount === away;
+      ctx.font = `${hot ? 800 : 400} ${hot ? Math.round(size * 1.25) : size}px ${MONO}`;
+      ctx.fillStyle = hot ? C.butter : C.muted;
+      ctx.globalAlpha = sideways && away > MAX_LEAP && !hot ? 0.45 : 1;
+      ctx.fillText(String(sideways ? away : c + 1), x, y);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawBits() {
@@ -1573,6 +1618,7 @@ export function createHopCount(host, api, params = {}) {
     }
     drawRows();
     drawGutter();
+    drawRuler();
     drawSprings();
     drawBits();
     drawCars();
