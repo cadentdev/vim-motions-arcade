@@ -12,8 +12,8 @@ export const COLS = 17;
 export const PERIOD = COLS + 5;
 
 /**
- * The longest vertical leap, in lines. Without a limit, `99k` would clear any
- * stage in one move. Five is enough to clear the thickest firewall.
+ * The longest counted move, in cells. Five is enough to clear the thickest
+ * firewall. Vertical leaps also need a spring: see `placeSprings`.
  */
 export const MAX_LEAP = 5;
 
@@ -62,8 +62,8 @@ export function mulberry32(seed) {
  */
 const HAND_MADE = {
   1: ['road', 'gate', 'road', 'road', 'safe', 'wall', 'road'],
-  2: ['road', 'road', 'safe', 'wall', 'road', 'road'],
-  3: ['road', 'road', 'wall', 'safe', 'road', 'road'],
+  2: ['road', 'road', 'safe', 'road', 'road'],
+  3: ['road', 'road', 'safe', 'road', 'road'],
   4: ['road', 'road', 'road', 'safe', 'road', 'road', 'road'],
   5: ['road', 'road', 'safe', 'wall', 'safe', 'road', 'road'],
   6: ['road', 'safe', 'wall', 'wall', 'safe', 'road', 'wall', 'road'],
@@ -160,31 +160,74 @@ function buildRoad(n, rand, index) {
   return { type: 'road', dir, speed, express, cars };
 }
 
-function placeBits(n, rows, vwall, rand) {
-  // Bits need all four keys to collect, so they start at stage 4.
-  if (n < 4) {
-    return [];
-  }
-  const want = Math.min(5, 2 + Math.floor(difficulty(n) / 2));
-  const open = [];
+const inBand = (vwall, col) =>
+  Boolean(vwall) && col >= vwall.col && col < vwall.col + vwall.thick;
+
+/**
+ * Springs power vertical leaps. One sits on the line just before each
+ * firewall, and carries exactly far enough to clear it. Without one, `9j`
+ * would skip the traffic and every coin on the way.
+ */
+function placeSprings(n, rows, fromBottom, startCol, vwall, rand) {
+  const step = fromBottom ? -1 : 1; // the way the player travels
+  const springs = [];
+  rows.forEach((row, r) => {
+    const before = rows[r - step];
+    if (row.type !== 'wall' || !before || before.type === 'wall') {
+      return;
+    }
+    let thick = 0;
+    while (rows[r + thick * step]?.type === 'wall') {
+      thick++;
+    }
+    let col = startCol;
+    if (n !== 1) {
+      do {
+        col = 1 + Math.floor(rand() * (COLS - 2));
+      } while (inBand(vwall, col));
+    }
+    springs.push({ row: r - step, col, reach: thick + 1 });
+  });
+  return springs;
+}
+
+/**
+ * One coin on every road, so the high score is earned line by line. The
+ * one-hand stages can only move one way sideways, so their coins are laid
+ * along the route.
+ */
+function placeBits(n, rows, { fromBottom, startCol, vwall, springs }, rand) {
+  const roads = [];
   rows.forEach((row, r) => {
     if (row.type === 'road') {
-      open.push(r);
+      roads.push(r);
     }
   });
-  const bits = [];
-  for (let i = 0; i < want * 6 && bits.length < want; i++) {
-    const row = open[Math.floor(rand() * open.length)];
-    const col = 1 + Math.floor(rand() * (COLS - 2));
-    const inWall = vwall && col >= vwall.col && col < vwall.col + vwall.thick;
-    if (
-      !inWall &&
-      !bits.some((b) => b.row === row && Math.abs(b.col - col) < 2)
-    ) {
-      bits.push({ row, col, taken: false });
-    }
+  if (n === 1) {
+    return roads.map((row) => ({ row, col: startCol, taken: false }));
   }
-  return bits;
+  if (n === 2 || n === 3) {
+    const order = fromBottom ? [...roads].reverse() : roads;
+    const first = n === 2 ? COLS - 4 : 4;
+    const last = n === 2 ? 4 : COLS - 5;
+    return order.map((row, i) => ({
+      row,
+      col: Math.round(
+        first + ((last - first) * i) / Math.max(1, order.length - 1)
+      ),
+      taken: false,
+    }));
+  }
+  return roads.map((row) => {
+    let col;
+    do {
+      col = 1 + Math.floor(rand() * (COLS - 2));
+    } while (
+      inBand(vwall, col) ||
+      springs.some((s) => s.row === row && s.col === col)
+    );
+    return { row, col, taken: false };
+  });
 }
 
 /**
@@ -253,6 +296,8 @@ export function buildStage(n, { fromBottom = true, startCol = 8 } = {}) {
     ({ vwall, pad } = placeVwall(n, startCol, rand));
   }
 
+  const springs = placeSprings(n, rows, fromBottom, startCol, vwall, rand);
+
   return {
     n,
     name: STAGE_NAMES[n] ?? LATE_NAMES[(n - 8) % LATE_NAMES.length],
@@ -267,7 +312,9 @@ export function buildStage(n, { fromBottom = true, startCol = 8 } = {}) {
     pad,
     vwall,
     checkpoint: null,
-    bits: placeBits(n, rows, vwall, rand),
+    springs,
+    charge: 0, // lines the held spring can leap; 0 when there is none
+    bits: placeBits(n, rows, { fromBottom, startCol, vwall, springs }, rand),
     time: 0,
   };
 }
@@ -322,6 +369,8 @@ const inVwall = (stage, col) =>
  * - `locked`: this stage does not allow the key yet
  * - `far`: a count longer than MAX_LEAP
  * - `gate`: an unsaved save gate is in the way
+ * - `nospring`: a vertical leap with no spring to power it
+ * - `reach`: a vertical leap longer than the held spring carries
  * - `wall`: the landing spot is inside a firewall
  * - `edge`: there is nowhere to go
  * @returns {{ row: number, col: number, blocked: null|string, distance: number }}
@@ -366,6 +415,15 @@ export function resolveMove(stage, pos, key, count = 1) {
   const distance = Math.abs(row - pos.row) + Math.abs(col - pos.col);
   if (distance === 0) {
     return stay('edge');
+  }
+  // Stages without springs (as in tests) leap freely.
+  if (stage.springs && Math.abs(row - pos.row) >= 2) {
+    if (!stage.charge) {
+      return stay('nospring');
+    }
+    if (Math.abs(row - pos.row) > stage.charge) {
+      return stay('reach');
+    }
   }
   // A closed gate stops anything that starts on it or passes over it.
   const step = Math.sign(row - pos.row);
@@ -440,6 +498,67 @@ export function respawnPoint(stage) {
   return stage.checkpoint
     ? { ...stage.checkpoint }
     : { row: stage.startRow, col: stage.startCol };
+}
+
+/** The spring on a cell, or null. */
+export function springAt(stage, row, col) {
+  return stage.springs?.find((s) => s.row === row && s.col === col) ?? null;
+}
+
+/**
+ * Pick up the spring under the player, if it would carry further than the
+ * one already held. Springs stay put, so a wasted leap can be recharged.
+ * @returns {object | null} the spring that was picked up
+ */
+export function takeSpring(stage, pos) {
+  const spring = springAt(stage, pos.row, pos.col);
+  if (!spring || stage.charge >= spring.reach) {
+    return null;
+  }
+  stage.charge = spring.reach;
+  return spring;
+}
+
+/** The fewest keys a sideways run of `cells` takes, using counts. */
+function runCost(cells) {
+  const rest = cells % MAX_LEAP;
+  return (
+    Math.floor(cells / MAX_LEAP) * 2 + (rest === 0 ? 0 : rest === 1 ? 1 : 2)
+  );
+}
+
+/**
+ * Par: about the fewest motion keys that cross the stage and take every
+ * coin, using counts wherever they are shorter. The key bonus is measured
+ * against it. Typing `:` commands is not counted.
+ */
+export function parKeys(stage) {
+  const step = stage.startRow < stage.goalRow ? 1 : -1;
+  let col = stage.startCol;
+  let keys = 0;
+  const walkTo = (target) => {
+    keys += runCost(Math.abs(target - col));
+    col = target;
+  };
+  for (let row = stage.startRow; row !== stage.goalRow; ) {
+    const spring = (stage.springs ?? []).find((s) => s.row === row);
+    const stops = stage.bits.filter((b) => b.row === row).map((b) => b.col);
+    if (spring) {
+      stops.push(spring.col);
+    }
+    while (stops.length) {
+      stops.sort((a, b) => Math.abs(a - col) - Math.abs(b - col));
+      walkTo(stops.shift());
+    }
+    keys += spring ? 2 : 1;
+    row += step * (spring ? spring.reach : 1);
+  }
+  if (stage.pad && col < stage.pad[0]) {
+    walkTo(stage.pad[0]);
+  } else if (stage.pad && col > stage.pad[1]) {
+    walkTo(stage.pad[1]);
+  }
+  return keys;
 }
 
 /** The uncollected bit on a cell, or null. */

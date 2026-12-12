@@ -82,7 +82,7 @@ middle on `k`, ring on `l`, pinky on `;`.
 | 1     | `j`, `:w`, `2j`    | straight down                     | Normal and Command mode, saving, one leap |
 | 2     | `j` `h`            | top right to a pad at bottom left | the index finger's reach to `h`           |
 | 3     | `k` `l`            | bottom left to a pad at top right | middle and ring fingers                   |
-| 4     | all four           | across, collecting gold bits      | the whole hand                            |
+| 4     | all four           | across, a coin on every road      | the whole hand                            |
 | 5     | + relative numbers | firewalls                         | reading the gutter: `3k`                  |
 | 6     | all                | thicker firewalls                 | bigger counts                             |
 | 7     | all                | an upright firewall               | sideways counts: `3h`                     |
@@ -106,9 +106,22 @@ middle on `k`, ring on `l`, pinky on `;`.
   better time bonus.
 - **Locked keys.** Keys a stage has not introduced are dimmed on the on-screen
   keyboard and answer with the stage that unlocks them.
+- **Springs power leaps.** A vertical count such as `3k` needs a spring: a
+  tile of yellow arrows on the line before each firewall. It carries exactly
+  far enough to clear that firewall and is spent by one leap, so `9j` cannot
+  skip a stage. Springs stay put, so a wasted leap can be recharged. Sideways
+  counts need no spring. Stages 2 and 3 have no firewalls, because their
+  one-way routes could strand a player who missed the spring.
+- **Coins.** Every road has one coin worth 100, with 300 more for taking them
+  all. In stages 1 to 3 the coins mark the route.
+- **Scoring.** 20 for each new line landed on (leapt lines earn nothing) and
+  100 a coin, counted up on the HUD as you go. Finishing a stage adds a time
+  bonus (up to 300), a key bonus (300 at par, less 20 for each motion key over
+  it) and 100 for a clean run. Par is about the fewest keys that take every
+  coin, using counts for sideways runs. A tally card counts it all up.
 - **Firewalls** cannot be stood on. A count is the only way across. While a
   count is pending, the board outlines where each direction would land.
-- **Leaps are capped at 5** so that `99k` cannot skip a stage.
+- **Counts are capped at 5**, the thickest firewall plus one.
 - **Stage 1 has free tries.** Lives start counting at stage 2.
 - **Quitting follows vim's rule from stage 2.** `:q` refuses with
   `E37: No write since last change` if you have moved since your last save.

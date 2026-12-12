@@ -1113,6 +1113,44 @@ button {
   color: var(--text);
 }
 
+.hc-card .hc-tally td {
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-card .hc-tally td:first-child {
+  width: 28%;
+}
+
+.hc-card .hc-tally td:last-child {
+  text-align: right;
+  color: var(--butter);
+  font-weight: 800;
+}
+
+.hc-card .hc-tally tr {
+  opacity: 0;
+  transform: translateX(-10px);
+  transition:
+    opacity 0.18s,
+    transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.hc-card .hc-tally tr.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.hc-card .hc-tally .is-total td {
+  border-bottom: 0;
+  padding-top: 10px;
+  color: var(--mint);
+  font: 700 22px var(--font-display);
+}
+
+.hc-card .hc-tally .is-total td:last-child {
+  color: var(--text);
+}
+
 .hc-card .is-foot {
   margin: 0;
   color: var(--text);

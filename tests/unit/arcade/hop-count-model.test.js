@@ -10,6 +10,9 @@ import {
   resolveMove,
   leapNeeded,
   bitAt,
+  springAt,
+  takeSpring,
+  parKeys,
   saveAt,
   onPad,
   respawnPoint,
@@ -90,11 +93,64 @@ describe('buildStage', () => {
     expect(up.dirKey).toBe('k');
   });
 
-  it('turns on relative numbers at stage 5 and bits at stage 4', () => {
+  it('turns on relative numbers at stage 5', () => {
     expect(buildStage(4).relnum).toBe(false);
     expect(buildStage(5).relnum).toBe(true);
-    expect(buildStage(3).bits).toHaveLength(0);
-    expect(buildStage(4).bits.length).toBeGreaterThan(0);
+  });
+
+  it('puts one coin on every road', () => {
+    for (let n = 1; n <= 30; n++) {
+      const stage = buildStage(n);
+      const roads = stage.rows
+        .map((row, r) => (row.type === 'road' ? r : -1))
+        .filter((r) => r >= 0);
+      expect(stage.bits.map((b) => b.row).sort((a, b) => a - b)).toEqual(roads);
+    }
+  });
+
+  it('lays the coins of the one-hand stages along the only route', () => {
+    expect(buildStage(1).bits.every((b) => b.col === 8)).toBe(true);
+    // stage 2 can only go down and left
+    const two = buildStage(2);
+    const cols2 = [...two.bits].sort((a, b) => a.row - b.row).map((b) => b.col);
+    expect(cols2).toEqual([...cols2].sort((a, b) => b - a));
+    expect(cols2[0]).toBeLessThanOrEqual(two.startCol);
+    // stage 3 can only go up and right
+    const three = buildStage(3);
+    const cols3 = [...three.bits]
+      .sort((a, b) => b.row - a.row)
+      .map((b) => b.col);
+    expect(cols3).toEqual([...cols3].sort((a, b) => a - b));
+    expect(cols3[0]).toBeGreaterThanOrEqual(three.startCol);
+    // and neither has a firewall, which a missed spring could not cross
+    expect(two.rows.some((r) => r.type === 'wall')).toBe(false);
+    expect(three.rows.some((r) => r.type === 'wall')).toBe(false);
+  });
+
+  it('puts a spring before every firewall that reaches just past it', () => {
+    for (let n = 1; n <= 40; n++) {
+      for (const fromBottom of [true, false]) {
+        const stage = buildStage(n, { fromBottom });
+        const step = stage.dirKey === 'k' ? -1 : 1;
+        let groups = 0;
+        stage.rows.forEach((row, r) => {
+          const before = stage.rows[r - step];
+          if (row.type === 'wall' && before && before.type !== 'wall') {
+            groups++;
+          }
+        });
+        expect(stage.springs).toHaveLength(groups);
+        for (const spring of stage.springs) {
+          expect(stage.rows[spring.row].type).not.toBe('wall');
+          const landing = stage.rows[spring.row + step * spring.reach];
+          expect(landing && landing.type !== 'wall').toBe(true);
+          for (let i = 1; i < spring.reach; i++) {
+            expect(stage.rows[spring.row + step * i].type).toBe('wall');
+          }
+          expect(bitAt(stage, spring.row, spring.col)).toBeNull();
+        }
+      }
+    }
   });
 
   it('stage 7 stands a firewall upright with the pad on the far side', () => {
@@ -302,6 +358,7 @@ describe('save gates and checkpoints', () => {
     const gate = stage.rows.findIndex((r) => r.gate);
     const above = { row: gate - 1, col: 8 };
     const onGate = { row: gate, col: 8 };
+    stage.charge = 2; // as if holding a spring, so only the gate is tested
 
     // you can step onto the gate, but not over or past it
     expect(resolveMove(stage, above, 'j')).toMatchObject({ row: gate });
@@ -368,6 +425,72 @@ describe('vertical firewalls', () => {
       blocked: 'far',
     });
     expect(resolveMove(stage, pos, '$')).toMatchObject({ col: COLS - 1 });
+  });
+});
+
+describe('springs', () => {
+  it('a vertical leap needs a spring, and the spring is spent by the game', () => {
+    const stage = buildStage(1);
+    const spring = stage.springs[0];
+    const pos = { row: spring.row, col: spring.col };
+    expect(resolveMove(stage, pos, 'j', 2)).toMatchObject({
+      blocked: 'nospring',
+    });
+    expect(takeSpring(stage, pos)).toBe(spring);
+    expect(takeSpring(stage, pos)).toBeNull();
+    expect(resolveMove(stage, pos, 'j', 2)).toMatchObject({
+      row: spring.row + 2,
+      blocked: null,
+    });
+    expect(resolveMove(stage, pos, 'j', 3)).toMatchObject({ blocked: 'reach' });
+  });
+
+  it('cannot skip the stage with a big count', () => {
+    for (let n = 1; n <= 20; n++) {
+      const stage = buildStage(n);
+      const start = { row: stage.startRow, col: stage.startCol };
+      takeSpring(stage, start);
+      for (let count = 2; count <= 9; count++) {
+        const res = resolveMove(stage, start, stage.dirKey, count);
+        if (!res.blocked) {
+          expect(res.distance).toBeLessThanOrEqual(stage.charge);
+        }
+      }
+    }
+  });
+
+  it('sideways counts need no spring', () => {
+    const stage = buildStage(4);
+    expect(
+      resolveMove(stage, { row: stage.startRow, col: 8 }, 'l', 3)
+    ).toMatchObject({ col: 11, blocked: null });
+  });
+
+  it('springAt finds the spring on a cell', () => {
+    const stage = buildStage(5);
+    const spring = stage.springs[0];
+    expect(springAt(stage, spring.row, spring.col)).toBe(spring);
+    expect(springAt(stage, spring.row, spring.col + 1)).toBeNull();
+  });
+});
+
+describe('parKeys', () => {
+  it('stage 1 is seven steps and one two-key leap', () => {
+    expect(parKeys(buildStage(1))).toBe(8);
+  });
+
+  it('counts sideways travel to the coins and the pad', () => {
+    for (let n = 2; n <= 20; n++) {
+      const stage = buildStage(n);
+      const rows = stage.rows.length - 1;
+      expect(parKeys(stage)).toBeGreaterThan(0);
+      // never more than walking every line and every column
+      expect(parKeys(stage)).toBeLessThan(rows + rows * COLS);
+    }
+    // stage 2 must travel from the right edge to the pad on the left
+    expect(parKeys(buildStage(2))).toBeGreaterThan(
+      buildStage(2).rows.length - 1
+    );
   });
 });
 

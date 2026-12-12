@@ -18,6 +18,8 @@ import {
   MAX_LEAP,
   leapNeeded,
   bitAt,
+  takeSpring,
+  parKeys,
   saveAt,
   onPad,
   respawnPoint,
@@ -44,7 +46,12 @@ const STEP_TIME = 0.08;
 const LEAP_TIME = 0.17;
 const BEST_KEY = 'vma.hop-count.best';
 const HELP_KEY = 'vma.hop-count.help';
-const CLEAR_PAUSE = 0.9;
+const LINE_POINTS = 20; // for each new line landed on; leapt lines earn none
+const COIN_POINTS = 100;
+const ALL_COINS = 300;
+const KEY_BONUS = 300; // at par, less 20 for every key over it
+const TALLY_STEP = 0.38; // seconds between tally rows
+const TALLY_HOLD = 2.4; // seconds the finished tally stays up
 
 /** What each key does and which finger of the right hand presses it. */
 const KEY_INFO = {
@@ -65,7 +72,10 @@ const spell = (name) =>
   `${kbd(':')}${[...name].map(kbd).join('')}${kbd('Enter')}`;
 
 const LATE_TIPS = [
-  () => `A counted leap is one move. Nothing can touch you in the air.`,
+  () =>
+    `A leap needs a spring. One waits on the line before each firewall, and it carries exactly far enough.`,
+  () =>
+    `Coins are worth far more than speed. Take every road one line at a time.`,
   () => `Typed the wrong number? ${kbd('Esc')} clears it.`,
   (d) =>
     `Don't count lines yourself. The gutter already did: read it, type it, press ${kbd(d)}.`,
@@ -103,23 +113,23 @@ function tipFor(stage, pos, commandMode) {
       return `You are in Normal mode: keys are moves. Rest your right index finger on ${kbd('j')} and press it to step down.`;
     }
     if (stage.rows[pos.row + 1]?.type === 'wall') {
-      return `A firewall. You can't step on it, so leap: type ${kbd('2')} then ${kbd('j')}. Save here first if you like: ${spell('w')}`;
+      return `You picked up a spring. It powers one leap over the firewall: type ${kbd('2')} then ${kbd('j')}. Save here first if you like: ${spell('w')}`;
     }
-    return `Only ${kbd('j')} works here, so it's all timing. Wait for a gap, then go.`;
+    return `Only ${kbd('j')} works here, so it's all timing. Wait for a gap, then go. Each coin is worth 100.`;
   }
   switch (stage.n) {
     case 2:
-      return `Start top right, finish on the pad bottom left. Your index finger reaches from ${kbd('j')} to ${kbd('h')} and comes straight back.`;
+      return `Follow the coins from top right to the pad bottom left. Your index finger reaches from ${kbd('j')} to ${kbd('h')} and comes straight back.`;
     case 3:
-      return `Now the way back, with two new fingers: middle on ${kbd('k')} to go up, ring on ${kbd('l')} to go right.`;
+      return `Now the way back along the coins, with two new fingers: middle on ${kbd('k')} to go up, ring on ${kbd('l')} to go right.`;
     case 4:
-      return `All four keys, one finger each: ${kbd('h')}${kbd('j')}${kbd('k')}${kbd('l')}. Grab the gold bits, then save on the last line.`;
+      return `All four keys, one finger each: ${kbd('h')}${kbd('j')}${kbd('k')}${kbd('l')}. There is a coin on every road, so cross them one line at a time.`;
     case 5:
-      return `The gutter now counts lines away from you. Read the number on the line you want, type it, then ${kbd(d)}.`;
+      return `Step on the spring before the firewall. The gutter now counts lines away from you: read the number on the line you want, type it, then ${kbd(d)}.`;
     case 6:
-      return `Thicker firewalls. Safe lines are save points: ${cmd('w')} there and a hit costs you less ground.`;
+      return `Thicker firewalls, each with its own spring. Safe lines are save points: ${cmd('w')} there and a hit costs you less ground.`;
     case 7:
-      return `A firewall standing upright. Leap it sideways with a count, such as ${kbd('3')}${kbd('h')} or ${kbd('3')}${kbd('l')}.`;
+      return `A firewall standing upright. Sideways counts need no spring: try ${kbd('3')}${kbd('h')} or ${kbd('3')}${kbd('l')}.`;
     default:
       return LATE_TIPS[(stage.n - 8) % LATE_TIPS.length](d);
   }
@@ -141,7 +151,7 @@ function promptFor(stage, pos) {
     return { keys: save, label: 'save your progress to open the gate' };
   }
   if (stage.rows[pos.row + 1]?.type === 'wall') {
-    return { keys: ['2', 'j'], label: 'leap over the firewall' };
+    return { keys: ['2', 'j'], label: 'spring loaded: leap over the firewall' };
   }
   return null;
 }
@@ -201,6 +211,7 @@ export function createHopCount(host, api, params = {}) {
       <header class="hc-hud">
         <h1 class="hc-title">Hop <span>Count</span></h1>
         <div class="hc-stat"><small>stage</small><b data-el="stage">01</b></div>
+        <div class="hc-stat"><small>coins</small><b data-el="coins">0/0</b></div>
         <div class="hc-lives" data-el="lives" aria-label="lives"></div>
         <div class="hc-bonus" title="time bonus"><i data-el="bonus"></i></div>
         <div class="hc-stat hc-score"><small>score</small><b data-el="score">0</b></div>
@@ -263,6 +274,9 @@ export function createHopCount(host, api, params = {}) {
     lives: START_LIVES,
     best: loadBest(),
     progress: 0,
+    lines: new Set(), // lines landed on this stage
+    shownScore: 0, // the HUD counts up towards the score
+    tally: null,
     keys: 0,
     leaps: 0,
     stageDeaths: 0,
@@ -283,7 +297,6 @@ export function createHopCount(host, api, params = {}) {
   // ---- HUD and overlays --------------------------------------------------
 
   function updateHud(popScore = false) {
-    el.score.textContent = g.score.toLocaleString('en-US');
     el.stage.textContent = String(g.stage.n).padStart(2, '0');
     const shown = Math.max(START_LIVES, g.lives);
     el.lives.innerHTML =
@@ -298,6 +311,8 @@ export function createHopCount(host, api, params = {}) {
       void el.score.offsetWidth;
       el.score.classList.add('is-pop');
     }
+    const bits = g.stage.bits;
+    el.coins.textContent = `${bits.filter((b) => b.taken).length}/${bits.length}`;
     ui.setRight(`${g.pos.row + 1}:${g.pos.col + 1}`);
   }
 
@@ -359,8 +374,7 @@ export function createHopCount(host, api, params = {}) {
     const helpFirst = stage.n === 1 && !g.seenHelp;
     const result = r
       ? `<p class="hc-brief-result"><b>"${r.file}" written</b>
-           <span>${r.time.toFixed(1)}s</span><span>${r.keys} keys</span>
-           <span>${r.leaps} leaps</span><span>bonus +${r.bonus}</span>
+           <span>stage score ${r.total.toLocaleString('en-US')}</span>
            ${r.extraLife ? '<span>extra life</span>' : ''}</p>`
       : '';
     const go = helpFirst
@@ -426,7 +440,8 @@ export function createHopCount(host, api, params = {}) {
             <h3>Moves in this stage</h3>
             <table>
               ${moves}
-              <tr><td>${keys('2', d)}</td><td>leap 2 lines in one move <small>5 at most</small></td></tr>
+              <tr><td>${keys('2', d)}</td><td>leap 2 lines in one move <small>needs a spring: step on the yellow arrows first</small></td></tr>
+              <tr><td>score</td><td>${LINE_POINTS} a line you land on, ${COIN_POINTS} a coin <small>plus bonuses for speed and for using few keys</small></td></tr>
               <tr><td>${kbd('Esc')}</td><td>forget a half-typed count or command</td></tr>
             </table>
           </section>
@@ -490,6 +505,7 @@ export function createHopCount(host, api, params = {}) {
       tempo: Math.min(152, 100 + n * 4),
       intensity: n >= 6 ? 3 : n >= 3 ? 2 : 1,
     });
+    grabSpring();
     refreshTip();
     updateHud();
   }
@@ -503,6 +519,8 @@ export function createHopCount(host, api, params = {}) {
 
   function startGame() {
     g.score = 0;
+    g.shownScore = 0;
+    el.score.textContent = '0';
     g.lives = START_LIVES;
     g.lastResult = null;
     // `?stage=6` on the standalone page drops a level designer into a stage.
@@ -519,6 +537,8 @@ export function createHopCount(host, api, params = {}) {
     g.hopT = 1;
     g.facing = { x: 0, y: stage.dirKey === 'k' ? -1 : 1 };
     g.progress = 0;
+    g.lines = new Set([stage.startRow]);
+    g.tally = null;
     g.keys = 0;
     g.leaps = 0;
     g.stageDeaths = 0;
@@ -558,8 +578,6 @@ export function createHopCount(host, api, params = {}) {
       g.hopT = 1;
       onLand();
     }
-    const row = g.stage.rows[g.pos.row];
-    const firstSaveHere = !row.saved;
     const result = saveAt(g.stage, g.pos);
     if (result === 'road') {
       audio.error();
@@ -574,12 +592,7 @@ export function createHopCount(host, api, params = {}) {
       g.dirty = false;
       audio.save();
       burst(g.pos.row, g.pos.col, C.mint, 14, 0.8);
-      if (firstSaveHere) {
-        addScore(20);
-        float(g.pos.row, g.pos.col, 'saved  +20', C.mint);
-      } else {
-        float(g.pos.row, g.pos.col, 'saved', C.mint);
-      }
+      float(g.pos.row, g.pos.col, 'saved', C.mint);
       ui.message(`"${g.stage.file}" written at line ${g.pos.row + 1}`, 'info');
     }
     refreshTip();
@@ -591,8 +604,13 @@ export function createHopCount(host, api, params = {}) {
     g.phaseT = 0;
     const timeBonus =
       Math.round((clamp01(1 - stage.time / BONUS_SECONDS) * 300) / 10) * 10;
+    const par = parKeys(stage);
+    const keyBonus = Math.max(0, KEY_BONUS - Math.max(0, g.keys - par) * 20);
     const flawless = g.stageDeaths === 0 ? 100 : 0;
-    addScore(200 + timeBonus + flawless);
+    const lines = g.lines.size - 1; // the start line is free
+    const coins = stage.bits.filter((b) => b.taken).length;
+    const allCoins = coins === stage.bits.length ? ALL_COINS : 0;
+    addScore(timeBonus + keyBonus + flawless);
     audio.clear();
     burst(g.pos.row, g.pos.col, C.mint, 28, 1.3);
 
@@ -600,20 +618,62 @@ export function createHopCount(host, api, params = {}) {
     if (stage.n % 4 === 0 && g.lives < MAX_LIVES) {
       g.lives++;
       extraLife = true;
-      window.setTimeout(() => audio.extraLife(), 650);
       updateHud();
     }
-    g.lastResult = {
-      file: stage.file,
-      time: stage.time,
-      keys: g.keys,
-      leaps: g.leaps,
-      bonus: timeBonus + flawless,
-      extraLife,
-    };
+    const rows = [
+      ['lines', `${lines} × ${LINE_POINTS}`, lines * LINE_POINTS],
+      [
+        'coins',
+        `${coins}/${stage.bits.length}${allCoins ? ' · all' : ''}`,
+        coins * COIN_POINTS + allCoins,
+      ],
+      ['time', `${stage.time.toFixed(1)}s`, timeBonus],
+      ['keys', `${g.keys} · par ${par}`, keyBonus],
+      ['no hits', flawless ? 'clean run' : `${g.stageDeaths} hit`, flawless],
+    ];
+    const total = rows.reduce((sum, row) => sum + row[2], 0);
+    g.lastResult = { file: stage.file, total, extraLife };
+    g.tally = { shown: 0, count: rows.length + 1, total, value: 0 };
+    showCard(`
+      <h2>Saved.</h2>
+      <p class="is-written">"${stage.file}" written</p>
+      <table class="hc-tally">
+        ${rows
+          .map(
+            ([label, detail, points]) =>
+              `<tr><td>${label}</td><td>${detail}</td><td>+${points}</td></tr>`
+          )
+          .join('')}
+        <tr class="is-total"><td>stage</td><td>${extraLife ? 'extra life' : ''}</td><td data-el="tallyTotal">0</td></tr>
+      </table>
+      <p class="is-foot">${kbd('Enter')} next stage</p>`);
     ui.message(`"${stage.file}" written`, 'info');
-    float(g.pos.row, g.pos.col, 'stage saved', C.mint);
     refreshPrompt();
+  }
+
+  /** Reveal the tally a row at a time, then count the total up. */
+  function stepTally() {
+    const t = g.tally;
+    const rows = el.overlay.querySelectorAll('.hc-tally tr');
+    const due = Math.min(t.count, Math.floor(g.phaseT / TALLY_STEP));
+    while (t.shown < due) {
+      rows[t.shown]?.classList.add('is-on');
+      if (t.shown === t.count - 1 && g.lastResult.extraLife) {
+        audio.extraLife();
+      } else {
+        audio.countTick(t.shown + 1);
+      }
+      t.shown++;
+    }
+    if (t.shown === t.count && t.value !== t.total) {
+      const gap = t.total - t.value;
+      t.value = calm ? t.total : t.value + Math.ceil(gap * 0.2);
+      el.overlay.querySelector('[data-el="tallyTotal"]').textContent =
+        t.value.toLocaleString('en-US');
+    }
+    if (g.phaseT > t.count * TALLY_STEP + TALLY_HOLD) {
+      nextStage();
+    }
   }
 
   function nextStage() {
@@ -653,6 +713,7 @@ export function createHopCount(host, api, params = {}) {
     g.invuln = 1.3;
     g.dirty = false;
     g.phase = 'playing';
+    grabSpring();
     ui.message('');
     refreshTip();
     updateHud();
@@ -721,6 +782,7 @@ export function createHopCount(host, api, params = {}) {
     }[ev.key];
     g.facing = step;
 
+    const vertical = step.y !== 0;
     const res = resolveMove(g.stage, g.pos, ev.key, ev.count);
     if (res.blocked === 'locked') {
       audio.nope();
@@ -739,6 +801,16 @@ export function createHopCount(host, api, params = {}) {
           `${ev.count}${ev.key} is too far. The longest leap is ${MAX_LEAP}.`,
           'error'
         );
+      } else if (res.blocked === 'nospring') {
+        ui.message(
+          `${ev.count}${ev.key} needs a spring. Step on the yellow arrows before a firewall.`,
+          'error'
+        );
+      } else if (res.blocked === 'reach') {
+        ui.message(
+          `${ev.count}${ev.key} is too far. This spring carries ${g.stage.charge} lines.`,
+          'error'
+        );
       } else if (res.blocked === 'gate') {
         sparks(g.pos.row + step.y * 0.5, g.pos.col, C.butter);
         ui.message('Save first to open the gate:  :w  then Enter', 'error');
@@ -750,6 +822,11 @@ export function createHopCount(host, api, params = {}) {
             `${ev.count}${ev.key} lands inside the firewall.`,
             'error'
           );
+        } else if (need && vertical && g.stage.springs && !g.stage.charge) {
+          ui.message(
+            'Firewall. Step on the spring on this line, then leap it.',
+            'error'
+          );
         } else if (need) {
           ui.message(`Firewall. Leap it: type ${need}${ev.key}`, 'error');
         }
@@ -757,8 +834,10 @@ export function createHopCount(host, api, params = {}) {
       return;
     }
 
-    const vertical = res.row !== g.pos.row;
     const isLeap = res.distance >= 2;
+    if (isLeap && vertical) {
+      g.stage.charge = 0; // a spring powers one leap
+    }
     g.from = { ...g.pos };
     g.pos = { row: res.row, col: res.col };
     g.hopT = 0;
@@ -766,19 +845,19 @@ export function createHopCount(host, api, params = {}) {
     g.hopDur = isLeap ? LEAP_TIME : STEP_TIME;
     g.dirty = true;
 
+    // Only lines you land on score, so short hops beat one long leap.
     const progress = Math.abs(res.row - g.stage.startRow);
-    if (progress > g.progress) {
-      addScore((progress - g.progress) * 10);
-      g.progress = progress;
+    g.progress = Math.max(g.progress, progress);
+    if (!g.lines.has(res.row)) {
+      g.lines.add(res.row);
+      addScore(LINE_POINTS);
     }
 
     if (isLeap) {
       audio.leap(res.distance, vertical ? progress : 3);
       if (ev.hasCount) {
-        const bonus = res.distance * 15;
         g.leaps++;
-        addScore(bonus);
-        float(res.row, res.col, `${ev.count}${ev.key}  +${bonus}`, C.butter);
+        float(res.row, res.col, `${ev.count}${ev.key}`, C.butter);
       }
       const trail = Math.min(res.distance, 10);
       for (let i = 0; i < trail; i++) {
@@ -799,19 +878,35 @@ export function createHopCount(host, api, params = {}) {
     updateHud();
   }
 
+  /** Standing on a spring charges one leap. */
+  function grabSpring() {
+    const spring = takeSpring(g.stage, g.pos);
+    if (spring) {
+      audio.reveal();
+      burst(g.pos.row, g.pos.col, C.butter, 10, 0.7);
+      float(
+        g.pos.row,
+        g.pos.col,
+        `spring  ${spring.reach}${g.stage.dirKey}`,
+        C.butter
+      );
+    }
+  }
+
   function onLand() {
     const bit = bitAt(g.stage, g.pos.row, g.pos.col);
     if (bit) {
       bit.taken = true;
       audio.bit(g.bitStreak++);
-      addScore(50);
+      addScore(COIN_POINTS);
       burst(g.pos.row, g.pos.col, C.butter, 12, 0.9);
-      float(g.pos.row, g.pos.col, '+50', C.butter);
+      float(g.pos.row, g.pos.col, `+${COIN_POINTS}`, C.butter);
       if (g.stage.bits.every((b) => b.taken)) {
-        addScore(150);
-        float(g.pos.row - 0.6, g.pos.col, 'ALL BITS  +150', C.mint);
+        addScore(ALL_COINS);
+        float(g.pos.row - 0.6, g.pos.col, `ALL COINS  +${ALL_COINS}`, C.mint);
       }
     }
+    grabSpring();
     refreshTip();
   }
 
@@ -919,9 +1014,7 @@ export function createHopCount(host, api, params = {}) {
       }
     } else if (g.phase === 'clear') {
       g.phaseT += dt;
-      if (g.phaseT > CLEAR_PAUSE) {
-        nextStage();
-      }
+      stepTally();
     }
   }
 
@@ -944,6 +1037,14 @@ export function createHopCount(host, api, params = {}) {
     }
     g.ghosts = g.ghosts.filter((ghost) => ghost.life > 0);
 
+    if (g.shownScore !== g.score) {
+      const gap = g.score - g.shownScore;
+      g.shownScore =
+        calm || Math.abs(gap) < 2
+          ? g.score
+          : g.shownScore + Math.sign(gap) * Math.ceil(Math.abs(gap) * dt * 9);
+      el.score.textContent = g.shownScore.toLocaleString('en-US');
+    }
     el.bonus.style.transform = `scaleX(${clamp01(1 - g.stage.time / BONUS_SECONDS)})`;
   }
 
@@ -1186,6 +1287,41 @@ export function createHopCount(host, api, params = {}) {
       ctx.fillStyle = 'rgba(255,255,255,0.7)';
       ctx.fillRect(cx - 1, cy - r * 0.5, 2, r);
     }
+  }
+
+  /** Springs: chevrons pointing the way the leap goes. */
+  function drawSprings() {
+    const { cell, ox, oy } = view;
+    const dir = g.stage.dirKey === 'k' ? -1 : 1;
+    for (const spring of g.stage.springs) {
+      const held = g.stage.charge >= spring.reach;
+      const x = ox + spring.col * cell;
+      const y = oy + spring.row * cell;
+      const pulse = calm || held ? 0 : Math.sin(g.time * 6) * 0.5 + 0.5;
+      ctx.globalAlpha = held ? 0.3 : 0.75 + pulse * 0.25;
+      ctx.strokeStyle = C.butter;
+      ctx.lineWidth = Math.max(2, cell * 0.07);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      roundRect(
+        ctx,
+        x + cell * 0.1,
+        y + cell * 0.1,
+        cell * 0.8,
+        cell * 0.8,
+        cell * 0.2
+      );
+      ctx.stroke();
+      for (const k of [-0.5, 0.5]) {
+        const cy = y + cell * (0.5 + dir * (0.17 * k * 2 + pulse * 0.04));
+        ctx.beginPath();
+        ctx.moveTo(x + cell * 0.3, cy - dir * cell * 0.12);
+        ctx.lineTo(x + cell * 0.5, cy + dir * cell * 0.08);
+        ctx.lineTo(x + cell * 0.7, cy - dir * cell * 0.12);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawCars() {
@@ -1456,6 +1592,7 @@ export function createHopCount(host, api, params = {}) {
     }
     drawRows();
     drawGutter();
+    drawSprings();
     drawBits();
     drawCars();
     drawCountPreview();
@@ -1546,6 +1683,12 @@ export function createHopCount(host, api, params = {}) {
               : 'The buffer is empty. Type  :new  then Enter to open the stage',
             'info'
           );
+        }
+        return;
+      }
+      if (g.phase === 'clear') {
+        if (ev.type === 'enter' && g.phaseT > 0.4) {
+          nextStage();
         }
         return;
       }
