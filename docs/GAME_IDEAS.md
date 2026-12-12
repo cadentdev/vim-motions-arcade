@@ -93,8 +93,8 @@ middle on `k`, ring on `l`, pinky on `;`.
   `Enter` opens the stage in the buffer and starts the clock.
 - **Help is a window.** `:h` then `Enter` opens help in the top window, with
   the keys for that stage and where each finger rests. `:q` then `Enter`
-  closes it, as in vim; `Esc` does not. A first-time player is asked to open
-  help before stage 1.
+  closes it, as in vim; `Esc` does not. Stage 1 always asks for `:h`
+  first, and offers `:new` once help has been opened and closed.
 - **Big prompts.** Stage 1 shows the keys to press in large keycaps at each
   new step (`:w` at the save gate, `2j` at the firewall), and the coach line
   becomes a callout that points at the command line.

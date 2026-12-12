@@ -45,7 +45,6 @@ const BONUS_SECONDS = 25;
 const STEP_TIME = 0.08;
 const LEAP_TIME = 0.17;
 const BEST_KEY = 'vma.hop-count.best';
-const HELP_KEY = 'vma.hop-count.help';
 const LINE_POINTS = 20; // for each new line landed on; leapt lines earn none
 const COIN_POINTS = 100;
 const ALL_COINS = 300;
@@ -156,22 +155,6 @@ function promptFor(stage, pos) {
   return null;
 }
 
-function loadFlag(key) {
-  try {
-    return window.localStorage.getItem(key) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function saveFlag(key) {
-  try {
-    window.localStorage.setItem(key, '1');
-  } catch {
-    // storage can be unavailable; the game works without it
-  }
-}
-
 function loadBest() {
   try {
     return Number(window.localStorage.getItem(BEST_KEY)) || 0;
@@ -257,7 +240,7 @@ export function createHopCount(host, api, params = {}) {
     paused: false,
     commandMode: false,
     help: false,
-    seenHelp: loadFlag(HELP_KEY),
+    seenHelp: false, // stage 1 asks for :h before it offers :new
     lastResult: null, // the stage just cleared, for the next briefing
     promptKey: '',
     dirty: false, // moved since the last save
@@ -470,10 +453,7 @@ export function createHopCount(host, api, params = {}) {
   /** `:q` in the help window closes only that window. */
   function closeHelp() {
     g.help = false;
-    if (!g.seenHelp) {
-      g.seenHelp = true;
-      saveFlag(HELP_KEY);
-    }
+    g.seenHelp = true;
     if (g.phase === 'ready') {
       showBriefing();
     } else {
@@ -547,6 +527,7 @@ export function createHopCount(host, api, params = {}) {
     g.invuln = 0;
     g.dirty = false;
     g.help = false;
+    g.seenHelp = n !== 1; // every visit to stage 1 starts with :h
     g.phase = 'ready';
     g.phaseT = 0;
     g.ghosts.length = 0;
