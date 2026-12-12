@@ -88,6 +88,16 @@ middle on `k`, ring on `l`, pinky on `;`.
 | 7     | all                | an upright firewall               | sideways counts: `3h`                     |
 | 8+    | all                | generated, faster each time       | speed                                     |
 
+- **Every stage opens as a split.** A briefing window sits on top and an
+  empty buffer below, so nobody can study the traffic first. `:new` then
+  `Enter` opens the stage in the buffer and starts the clock.
+- **Help is a window.** `:h` then `Enter` opens help in the top window, with
+  the keys for that stage and where each finger rests. `:q` then `Enter`
+  closes it, as in vim; `Esc` does not. A first-time player is asked to open
+  help before stage 1.
+- **Big prompts.** Stage 1 shows the keys to press in large keycaps at each
+  new step (`:w` at the save gate, `2j` at the firewall), and the coach line
+  becomes a callout that points at the command line.
 - **Saving.** `:w` then `Enter` works on any safe line. It sets the spot a hit
   sends you back to. On the last line it finishes the stage. Stage 1 has a
   save gate that will not open until you save, so everyone does it once.
@@ -104,7 +114,7 @@ middle on `k`, ring on `l`, pinky on `;`.
   `E37: No write since last change` if you have moved since your last save.
   `:wq` keeps your best score and quits; `:q!` quits and discards it.
 
-Commands, each run with `Enter`: `:w`, `:q`, `:wq`, `:q!`, `:help`,
+Commands, each run with `Enter`: `:new`, `:w`, `:q`, `:wq`, `:q!`, `:h`,
 `:restart`, `:mute`, `:music`, `:set relativenumber`,
 `:set norelativenumber`. `ZZ` and `ZQ` work as in vim.
 

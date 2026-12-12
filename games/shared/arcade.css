@@ -728,45 +728,311 @@ button {
   padding: 16px;
 }
 
-.hc-banner {
-  text-align: center;
-  animation: banner 1.25s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+/* The top window of the split: the briefing, or help. */
+.hc-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: var(--ink);
+  transition: height 0.42s cubic-bezier(0.3, 0.9, 0.3, 1);
 }
 
-.hc-banner b {
-  display: block;
-  font: 900 clamp(54px, 13vw, 170px) / 0.85 var(--font-display);
-  letter-spacing: -0.06em;
-  color: transparent;
-  -webkit-text-stroke: 2px var(--text);
+.hc-top[data-mode='briefing'] {
+  height: 58%;
 }
 
-.hc-banner span {
-  display: inline-block;
-  margin-top: 12px;
-  padding: 4px 14px;
-  border-radius: 99px;
+.hc-top[data-mode='help'] {
+  height: 100%;
+}
+
+.hc-top-body {
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: clamp(10px, 2vw, 22px);
+}
+
+.hc-winbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 14px;
   background: var(--text);
   color: var(--ink);
+  font-size: 12px;
+}
+
+.hc-big {
+  display: flex;
+  justify-content: center;
+  gap: clamp(4px, 0.8vw, 8px);
+}
+
+.hc-big kbd {
+  min-width: 1.9em;
+  padding: 0.28em 0.5em;
+  border-radius: 0.36em;
+  border-bottom-width: 0.18em;
+  font-size: clamp(20px, 4.4vw, 46px);
   font-weight: 800;
-  letter-spacing: 0.1em;
+  text-align: center;
+  color: var(--ink);
+  background: var(--butter);
+  border-color: #c79a1c;
+  animation: key-wave 1.6s ease-in-out infinite;
+}
+
+.hc-big kbd:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.hc-big kbd:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.hc-big kbd:nth-child(4) {
+  animation-delay: 0.36s;
+}
+.hc-big kbd:nth-child(5) {
+  animation-delay: 0.48s;
+}
+
+@keyframes key-wave {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateY(-0.2em);
+  }
+}
+
+.hc-brief {
+  width: min(680px, 100%);
+  text-align: center;
+  animation: card-in 0.3s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+.hc-brief p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: clamp(11.5px, 1.4vw, 14px);
+}
+
+.hc-brief-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: clamp(10px, 2.4vh, 22px);
+  text-align: left;
+}
+
+.hc-brief-head > b {
+  font: 900 clamp(40px, 8vw, 92px) / 0.85 var(--font-display);
+  letter-spacing: -0.06em;
+  color: var(--tangerine);
+}
+
+.hc-brief .hc-brief-more {
+  margin-top: 6px;
+  font-size: 0.8em;
+  opacity: 0.85;
+}
+
+.hc-brief-head h2 {
+  margin: 0;
+  font: 900 clamp(16px, 2.6vw, 28px) / 1.1 var(--font-display);
+  letter-spacing: -0.03em;
   text-transform: uppercase;
 }
 
-@keyframes banner {
-  0% {
-    opacity: 0;
-    transform: scale(1.5);
-  }
-  18%,
-  70% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.94);
-  }
+.hc-brief-head p {
+  margin: 6px 0 0;
+}
+
+.hc-brief .hc-brief-result {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 0 0 clamp(8px, 2vh, 16px);
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-brief-result b {
+  color: var(--mint);
+}
+
+.hc-help {
+  width: min(900px, 100%);
+  height: 100%;
+  max-height: 560px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(8px, 1.6vh, 16px);
+  font-size: clamp(11px, 1.25vw, 13.5px);
+  animation: card-in 0.3s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+.hc-help header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hc-help h2 {
+  margin: 0;
+  font: 900 clamp(18px, 2.8vw, 30px) / 1 var(--font-display);
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+}
+
+.hc-help h3 {
+  margin: 0 0 6px;
+  color: var(--tangerine);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.hc-help table + h3,
+.hc-help p + h3 {
+  margin-top: 12px;
+}
+
+.hc-help-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(14px, 3vw, 36px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.hc-help p {
+  margin: 0 0 6px;
+  color: var(--muted);
+}
+
+.hc-help table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.hc-help td {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.hc-help td:first-child {
+  width: 42%;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.hc-help td small {
+  display: block;
+  font-size: 0.82em;
+  opacity: 0.8;
+}
+
+.hc-home {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.hc-home span {
+  width: 44px;
+  padding: 5px 0 4px;
+  border-radius: 9px;
+  background: var(--pane-2);
+  border: 1px solid var(--line);
+  border-bottom-width: 3px;
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
+}
+
+.hc-home b {
+  font-size: 15px;
+}
+
+.hc-home small {
+  font-size: 8.5px;
+  color: var(--muted);
+}
+
+.hc-home .is-home {
+  border-color: var(--tangerine);
+}
+
+/* the bump you can feel on the j key */
+.hc-home .is-home b::after {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 2px;
+  margin: 1px auto 0;
+  border-radius: 2px;
+  background: var(--tangerine);
+}
+
+.hc-home .is-off {
+  opacity: 0.35;
+  border-style: dashed;
+}
+
+.hc-help-close {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text);
+  font-weight: 800;
+}
+
+.hc-help-close .hc-big kbd {
+  font-size: clamp(16px, 2.6vw, 28px);
+}
+
+/* Big prompts during play. They sit in the half the player is not in. */
+.hc-prompt {
+  position: absolute;
+  left: 50%;
+  top: 8%;
+  z-index: 1;
+  transform: translateX(-50%);
+  padding: 12px 18px 10px;
+  border-radius: 18px;
+  background: rgb(23 19 46 / 0.86);
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
+  text-align: center;
+  pointer-events: none;
+  animation: card-in 0.3s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+.hc-prompt.is-low {
+  top: auto;
+  bottom: 8%;
+}
+
+.hc-prompt .hc-big kbd {
+  font-size: clamp(18px, 3.4vw, 36px);
+}
+
+.hc-prompt p {
+  margin: 8px 0 0;
+  font-size: clamp(11.5px, 1.4vw, 14px);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .hc-card {
@@ -882,6 +1148,51 @@ button {
   margin: 0 1px;
 }
 
+/* Stage 1: the coach line becomes a callout for the command line below. */
+.hc-tip.is-callout {
+  position: relative;
+  flex: 0 1 560px;
+  margin: 0 auto 10px 0;
+  padding: 10px 14px 10px 50px;
+  border-radius: 14px;
+  background: var(--butter);
+  color: var(--ink);
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.hc-tip.is-callout kbd {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--butter);
+}
+
+.hc-tip.is-callout::before {
+  content: '↓';
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  font: 900 30px / 1 var(--font-display);
+  transform: translateY(-50%);
+  animation: point-down 0.8s ease-in-out infinite;
+}
+
+.hc-tip.is-callout::after {
+  content: '';
+  position: absolute;
+  left: 20px;
+  bottom: -9px;
+  border: 10px solid transparent;
+  border-top-color: var(--butter);
+  border-bottom: 0;
+}
+
+@keyframes point-down {
+  50% {
+    transform: translateY(-20%);
+  }
+}
+
 .hc-caps {
   display: flex;
   gap: 6px;
@@ -993,6 +1304,23 @@ button {
 
   .hc-caps .is-count {
     width: 27px;
+  }
+
+  .hc-tip.is-callout {
+    flex: none;
+    margin: 0 0 6px;
+  }
+
+  .hc-help-cols {
+    grid-template-columns: 1fr;
+    align-content: start;
+    gap: 8px;
+  }
+
+  .hc-help-close span,
+  .hc-help td small,
+  .hc-help section p {
+    display: none;
   }
 }
 

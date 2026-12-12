@@ -2,6 +2,10 @@
  * Hop Count: the screen. Rendering, sound and input on top of `model.js`.
  *
  * Teaches: h j k l, then counts (`3k`) with relative line numbers.
+ *
+ * Every stage opens as a vim split: a briefing window on top and an empty
+ * buffer below. `:new` opens the stage in that buffer and starts the clock.
+ * `:h` opens help in the top window, and `:q` closes it, as in vim.
  */
 
 import {
@@ -39,8 +43,21 @@ const BONUS_SECONDS = 25;
 const STEP_TIME = 0.08;
 const LEAP_TIME = 0.17;
 const BEST_KEY = 'vma.hop-count.best';
+const HELP_KEY = 'vma.hop-count.help';
+const CLEAR_PAUSE = 0.9;
+
+/** What each key does and which finger of the right hand presses it. */
+const KEY_INFO = {
+  h: ['left', 'index finger, reaching left'],
+  j: ['down', 'index finger, at rest'],
+  k: ['up', 'middle finger'],
+  l: ['right', 'ring finger'],
+  0: ['start of the line', ''],
+  $: ['end of the line', ''],
+};
 
 const kbd = (s) => `<kbd>${s}</kbd>`;
+const keys = (...list) => list.map(kbd).join('');
 /** A command with the Enter that runs it: `:q` `Enter`. */
 const cmd = (name) => `${kbd(':' + name)} ${kbd('Enter')}`;
 /** A short command spelled key by key, for people new to it. */
@@ -108,6 +125,43 @@ function tipFor(stage, pos, commandMode) {
   }
 }
 
+/** A big prompt for the middle of the board, or null. */
+function promptFor(stage, pos) {
+  const save = [':', 'w', 'Enter'];
+  if (pos.row === stage.goalRow) {
+    return stage.n <= 3 && onPad(stage, pos)
+      ? { keys: save, label: 'save to finish the stage' }
+      : null;
+  }
+  if (stage.n !== 1) {
+    return null;
+  }
+  const row = stage.rows[pos.row];
+  if (row.gate && !row.saved) {
+    return { keys: save, label: 'save your progress to open the gate' };
+  }
+  if (stage.rows[pos.row + 1]?.type === 'wall') {
+    return { keys: ['2', 'j'], label: 'leap over the firewall' };
+  }
+  return null;
+}
+
+function loadFlag(key) {
+  try {
+    return window.localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveFlag(key) {
+  try {
+    window.localStorage.setItem(key, '1');
+  } catch {
+    // storage can be unavailable; the game works without it
+  }
+}
+
 function loadBest() {
   try {
     return Number(window.localStorage.getItem(BEST_KEY)) || 0;
@@ -153,6 +207,14 @@ export function createHopCount(host, api, params = {}) {
       </header>
       <div class="hc-board">
         <canvas></canvas>
+        <div class="hc-top" data-el="top" data-mode="closed">
+          <div class="hc-top-body" data-el="topBody"></div>
+          <div class="hc-winbar">
+            <b data-el="topName">briefing.txt</b>
+            <span data-el="topFlags"></span>
+          </div>
+        </div>
+        <div class="hc-prompt" data-el="prompt" hidden></div>
         <div class="hc-overlay" data-el="overlay"></div>
       </div>
       <footer class="hc-coach">
@@ -179,11 +241,14 @@ export function createHopCount(host, api, params = {}) {
   const ctx = canvas.getContext('2d');
 
   const g = {
-    phase: 'playing',
+    phase: 'ready', // ready | playing | dying | clear | over
     phaseT: 0,
     paused: false,
     commandMode: false,
     help: false,
+    seenHelp: loadFlag(HELP_KEY),
+    lastResult: null, // the stage just cleared, for the next briefing
+    promptKey: '',
     dirty: false, // moved since the last save
     tipHtml: '',
     stage: null,
@@ -246,9 +311,40 @@ export function createHopCount(host, api, params = {}) {
 
   /** Re-read the coach line for where the player now stands. */
   function refreshTip() {
-    const html = tipFor(g.stage, g.pos, g.commandMode);
+    const waiting = g.phase === 'ready' || g.help;
+    // Stage 1 turns the coach line into a callout for the command line.
+    el.tip.classList.toggle('is-callout', waiting && g.stage.n === 1);
+    let html;
+    if (!waiting) {
+      html = tipFor(g.stage, g.pos, g.commandMode);
+    } else if (g.stage.n === 1) {
+      html = g.commandMode
+        ? `There it is. Your command is appearing on the line just below. ${kbd('Enter')} runs it, ${kbd('Esc')} backs out.`
+        : `Watch the very bottom line. Whatever you type after ${kbd(':')} shows up down there, and vim answers there too.`;
+    } else if (g.help) {
+      html = `Help is its own window. Close it with ${spell('q')}`;
+    } else {
+      html = `The buffer is empty. ${spell('new')} opens the stage in it and starts the clock.`;
+    }
     if (html !== g.tipHtml) {
       setTip(html);
+    }
+    refreshPrompt();
+  }
+
+  /** The big prompt sits in the half of the board the player is not in. */
+  function refreshPrompt() {
+    const p =
+      g.phase === 'playing' && !g.help ? promptFor(g.stage, g.pos) : null;
+    const key = p ? p.keys.join('') + p.label : '';
+    el.prompt.classList.toggle('is-low', g.pos.row < g.stage.rows.length / 2);
+    if (key === g.promptKey) {
+      return;
+    }
+    g.promptKey = key;
+    el.prompt.hidden = !p;
+    if (p) {
+      el.prompt.innerHTML = `<div class="hc-big">${keys(...p.keys)}</div><p>${p.label}</p>`;
     }
   }
 
@@ -256,23 +352,146 @@ export function createHopCount(host, api, params = {}) {
     el.overlay.innerHTML = `<div class="hc-card">${html}</div>`;
   }
 
+  /** The top window before a stage opens: what is coming, and how to start. */
+  function showBriefing() {
+    const stage = g.stage;
+    const r = g.lastResult;
+    const helpFirst = stage.n === 1 && !g.seenHelp;
+    const result = r
+      ? `<p class="hc-brief-result"><b>"${r.file}" written</b>
+           <span>${r.time.toFixed(1)}s</span><span>${r.keys} keys</span>
+           <span>${r.leaps} leaps</span><span>bonus +${r.bonus}</span>
+           ${r.extraLife ? '<span>extra life</span>' : ''}</p>`
+      : '';
+    const go = helpFirst
+      ? `<div class="hc-big">${keys(':', 'h', 'Enter')}</div>
+         <p>New here? Open the help first. Type it one key at a time.</p>`
+      : `<div class="hc-big">${keys(':', 'n', 'e', 'w', 'Enter')}</div>
+         <p>opens the stage in the empty buffer below and starts the clock</p>
+         ${stage.n === 1 ? '' : `<p class="hc-brief-more">${spell('h')} opens help for this stage</p>`}`;
+    el.topName.textContent = 'briefing.txt';
+    el.topFlags.textContent = `stage ${stage.n}`;
+    el.topBody.innerHTML = `
+      <div class="hc-brief">
+        ${result}
+        <div class="hc-brief-head">
+          <b>${String(stage.n).padStart(2, '0')}</b>
+          <div>
+            <h2>${stage.name}</h2>
+            <p>keys in this stage ${keys(...stage.keys)} ${kbd(':')}</p>
+          </div>
+        </div>
+        ${go}
+      </div>`;
+    el.top.dataset.mode = 'briefing';
+  }
+
+  /** `:h`. Help opens in the top window and pauses the game. */
   function showHelp() {
+    const stage = g.stage;
+    const d = stage.dirKey;
+    const moves = stage.keys
+      .map((key) => {
+        const [what, finger] = KEY_INFO[key];
+        return `<tr><td>${kbd(key)}</td><td>${what}${finger ? ` <small>${finger}</small>` : ''}</td></tr>`;
+      })
+      .join('');
+    const home = ['h', 'j', 'k', 'l', ';']
+      .map((key) => {
+        const finger = { h: 'reach', j: 'index', k: 'middle', l: 'ring' }[key];
+        const off = key !== ';' && !stage.keys.includes(key);
+        return `<span class="${off ? 'is-off' : ''}${key === 'j' ? ' is-home' : ''}"><b>${key}</b><small>${finger || 'pinky'}</small></span>`;
+      })
+      .join('');
     g.help = true;
-    showCard(`
-      <h2>How to hop</h2>
-      <table>
-        <tr><td>${kbd('h')} ${kbd('j')} ${kbd('k')} ${kbd('l')}</td><td>left, down, up, right</td></tr>
-        <tr><td>${kbd('3')}${kbd('k')}</td><td>leap 3 lines up in one move (5 at most)</td></tr>
-        <tr><td>${kbd('Esc')}</td><td>forget a half-typed count</td></tr>
-        <tr><td>${kbd(':')}</td><td>Command mode. It is ${kbd('Shift')} + ${kbd(';')}</td></tr>
-        <tr><td>${cmd('w')}</td><td>save, on any safe line</td></tr>
-        <tr><td>${cmd('q')}</td><td>quit, if you have saved</td></tr>
-        <tr><td>${cmd('wq')}</td><td>save your score and quit</td></tr>
-        <tr><td>${cmd('q!')}</td><td>quit and throw the score away</td></tr>
-        <tr><td>${cmd('restart')}</td><td>start over from stage 1</td></tr>
-        <tr><td>${cmd('mute')}</td><td>sound off or on (${kbd(':music')} for music)</td></tr>
-      </table>
-      <p class="is-foot">Paused. Press any key to carry on.</p>`);
+    el.topName.textContent = 'help.txt';
+    el.topFlags.textContent = '[Help][RO]';
+    el.topBody.innerHTML = `
+      <div class="hc-help">
+        <header>
+          <h2>Stage ${stage.n} help</h2>
+          <div class="hc-help-close">
+            <span>Close this window</span>
+            <div class="hc-big">${keys(':', 'q', 'Enter')}</div>
+          </div>
+        </header>
+        <div class="hc-help-cols">
+          <section>
+            <h3>Your right hand</h3>
+            <div class="hc-home">${home}</div>
+            <p>Rest your index finger on ${kbd('j')}, the key with the little
+              bump. Middle finger on ${kbd('k')}, ring on ${kbd('l')}, pinky on
+              ${kbd(';')}. The index finger reaches left for ${kbd('h')} and
+              comes straight back.</p>
+            <h3>Moves in this stage</h3>
+            <table>
+              ${moves}
+              <tr><td>${keys('2', d)}</td><td>leap 2 lines in one move <small>5 at most</small></td></tr>
+              <tr><td>${kbd('Esc')}</td><td>forget a half-typed count or command</td></tr>
+            </table>
+          </section>
+          <section>
+            <h3>Commands</h3>
+            <p>${kbd(':')} is ${kbd('Shift')} + ${kbd(';')}, under your pinky.
+              Type the command, then ${kbd('Enter')} to run it.</p>
+            <table>
+              <tr><td>${cmd('new')}</td><td>open the stage, start the clock</td></tr>
+              <tr><td>${cmd('w')}</td><td>save, on any safe line</td></tr>
+              <tr><td>${cmd('q')}</td><td>close a window, or quit if saved</td></tr>
+              <tr><td>${cmd('wq')}</td><td>save your score and quit</td></tr>
+              <tr><td>${cmd('q!')}</td><td>quit and throw the score away</td></tr>
+              <tr><td>${cmd('restart')}</td><td>start over from stage 1</td></tr>
+              <tr><td>${cmd('mute')}</td><td>sound off or on</td></tr>
+            </table>
+          </section>
+        </div>
+      </div>`;
+    el.top.dataset.mode = 'help';
+    audio.reveal();
+    ui.message('help.txt [Help][RO]', 'info');
+    refreshTip();
+  }
+
+  /** `:q` in the help window closes only that window. */
+  function closeHelp() {
+    g.help = false;
+    if (!g.seenHelp) {
+      g.seenHelp = true;
+      saveFlag(HELP_KEY);
+    }
+    if (g.phase === 'ready') {
+      showBriefing();
+    } else {
+      el.top.dataset.mode = 'closed';
+    }
+    audio.cmdRun();
+    ui.message('');
+    refreshTip();
+  }
+
+  /** `:new`. The stage appears in the empty buffer and the clock starts. */
+  function openStage() {
+    const n = g.stage.n;
+    g.help = false;
+    g.phase = 'playing';
+    g.phaseT = 0;
+    g.stageT = 0;
+    g.stage.time = 0;
+    g.lastResult = null;
+    el.top.dataset.mode = 'closed';
+    ui.setFile(g.stage.file);
+    audio.launch();
+    if (n === 5) {
+      ui.message(':set relativenumber', 'info');
+    } else {
+      ui.message(`"${g.stage.file}" opened. The clock is running.`, 'info');
+    }
+    audio.startMusic({
+      tempo: Math.min(152, 100 + n * 4),
+      intensity: n >= 6 ? 3 : n >= 3 ? 2 : 1,
+    });
+    refreshTip();
+    updateHud();
   }
 
   function addScore(points) {
@@ -285,6 +504,7 @@ export function createHopCount(host, api, params = {}) {
   function startGame() {
     g.score = 0;
     g.lives = START_LIVES;
+    g.lastResult = null;
     // `?stage=6` on the standalone page drops a level designer into a stage.
     const first = Math.max(1, Math.floor(Number(params.stage)) || 1);
     loadStage(first, { fromBottom: first % 2 === 1 });
@@ -306,31 +526,25 @@ export function createHopCount(host, api, params = {}) {
     g.pendingCount = 0;
     g.invuln = 0;
     g.dirty = false;
-    g.phase = 'playing';
+    g.help = false;
+    g.phase = 'ready';
     g.phaseT = 0;
     g.ghosts.length = 0;
+    g.particles.length = 0;
+    g.floats.length = 0;
 
-    el.overlay.innerHTML = `
-      <div class="hc-banner">
-        <b>${String(n).padStart(2, '0')}</b><br /><span>${stage.name}</span>
-      </div>`;
+    el.overlay.innerHTML = '';
     for (const key of ['h', 'j', 'k', 'l']) {
       el.caps
         .querySelector(`[data-key="${key}"]`)
         .classList.toggle('is-locked', !stage.keys.includes(key));
     }
+    showBriefing();
     refreshTip();
-    ui.setFile(stage.file);
-    if (n === 5) {
-      ui.message(':set relativenumber', 'info');
-      audio.reveal();
-    } else {
-      ui.message('');
-    }
-    audio.startMusic({
-      tempo: Math.min(152, 100 + n * 4),
-      intensity: n >= 6 ? 3 : n >= 3 ? 2 : 1,
-    });
+    ui.setFile('[No Name]');
+    ui.message('');
+    // a quiet pulse while the player reads; the full track starts on :new
+    audio.startMusic({ tempo: 92, intensity: 0 });
     updateHud();
   }
 
@@ -382,23 +596,24 @@ export function createHopCount(host, api, params = {}) {
     audio.clear();
     burst(g.pos.row, g.pos.col, C.mint, 28, 1.3);
 
-    let extra = '';
+    let extraLife = false;
     if (stage.n % 4 === 0 && g.lives < MAX_LIVES) {
       g.lives++;
-      extra = '<p class="is-foot">Extra life.</p>';
+      extraLife = true;
       window.setTimeout(() => audio.extraLife(), 650);
       updateHud();
     }
+    g.lastResult = {
+      file: stage.file,
+      time: stage.time,
+      keys: g.keys,
+      leaps: g.leaps,
+      bonus: timeBonus + flawless,
+      extraLife,
+    };
     ui.message(`"${stage.file}" written`, 'info');
-    showCard(`
-      <h2>Saved.</h2>
-      <p class="is-written">"${stage.file}" written</p>
-      <dl>
-        <div><dt>time</dt><dd>${stage.time.toFixed(1)}s</dd></div>
-        <div><dt>keys</dt><dd>${g.keys}</dd></div>
-        <div><dt>leaps</dt><dd>${g.leaps}</dd></div>
-        <div><dt>bonus</dt><dd>+${timeBonus + flawless}</dd></div>
-      </dl>${extra}`);
+    float(g.pos.row, g.pos.col, 'stage saved', C.mint);
+    refreshPrompt();
   }
 
   function nextStage() {
@@ -652,6 +867,11 @@ export function createHopCount(host, api, params = {}) {
 
   function update(dt) {
     g.time += dt;
+    if (g.phase === 'ready') {
+      // nothing moves and the clock waits until :new
+      stepEffects(dt);
+      return;
+    }
     g.stageT += dt;
     g.shake = Math.max(0, g.shake - dt);
 
@@ -699,7 +919,7 @@ export function createHopCount(host, api, params = {}) {
       }
     } else if (g.phase === 'clear') {
       g.phaseT += dt;
-      if (g.phaseT > 1.9) {
+      if (g.phaseT > CLEAR_PAUSE) {
         nextStage();
       }
     }
@@ -1204,8 +1424,30 @@ export function createHopCount(host, api, params = {}) {
     ctx.globalAlpha = 1;
   }
 
+  /** The lower window before `:new`: an empty vim buffer. */
+  function drawEmptyBuffer() {
+    const line = 24;
+    const top = Math.round(view.h * 0.58) + 14;
+    ctx.font = `600 13px ${MONO}`;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    if (Math.floor(g.time * 2) % 2 === 0 || calm) {
+      ctx.fillStyle = C.tangerine;
+      ctx.fillRect(40, top - 2, 9, 18);
+    }
+    ctx.fillStyle = C.muted;
+    ctx.fillText('1', 16, top);
+    for (let y = top + line; y < view.h - 8; y += line) {
+      ctx.fillText('~', 16, y);
+    }
+  }
+
   function draw() {
     ctx.clearRect(0, 0, view.w, view.h);
+    if (g.phase === 'ready') {
+      drawEmptyBuffer();
+      return;
+    }
     layout();
     ctx.save();
     if (g.shake > 0 && !calm) {
@@ -1268,15 +1510,25 @@ export function createHopCount(host, api, params = {}) {
 
   return {
     onEvent(ev) {
-      if (g.help) {
-        g.help = false;
-        el.overlay.innerHTML = '';
-        return;
-      }
       if (ev.type === 'arrow') {
         el.caps.classList.remove('is-nope');
         void el.caps.offsetWidth;
         el.caps.classList.add('is-nope');
+        return;
+      }
+      const pressed = ['motion', 'unknown', 'enter', 'cancel'].includes(
+        ev.type
+      );
+      if (g.help) {
+        if (pressed) {
+          audio.nope();
+          ui.message(
+            ev.type === 'cancel'
+              ? 'Esc goes back to Normal mode. To close help type  :q  then Enter'
+              : 'Help is a window. Close it with  :q  then Enter',
+            'info'
+          );
+        }
         return;
       }
       if (g.phase === 'over') {
@@ -1285,9 +1537,15 @@ export function createHopCount(host, api, params = {}) {
         }
         return;
       }
-      if (g.phase === 'clear') {
-        if ((ev.type === 'motion' || ev.type === 'enter') && g.phaseT > 0.7) {
-          nextStage();
+      if (g.phase === 'ready') {
+        if (pressed && ev.type !== 'cancel') {
+          audio.nope();
+          ui.message(
+            g.stage.n === 1 && !g.seenHelp
+              ? 'Nothing to move in yet. Type  :h  then Enter for help'
+              : 'The buffer is empty. Type  :new  then Enter to open the stage',
+            'info'
+          );
         }
         return;
       }
@@ -1317,6 +1575,24 @@ export function createHopCount(host, api, params = {}) {
     },
 
     onCommand(command) {
+      if (g.help) {
+        // the help window has the focus, so commands act on it first
+        if (command.name === 'q' || command.name === 'wq') {
+          closeHelp();
+          return true;
+        }
+        if (command.name === 'w') {
+          audio.error();
+          ui.message(
+            "E45: 'readonly' option is set (add ! to override)",
+            'error'
+          );
+          return true;
+        }
+        if (command.name === 'help') {
+          return true;
+        }
+      }
       switch (command.name) {
         case 'q':
           // From stage 2 on, vim's own rule applies: no quitting over
@@ -1345,9 +1621,21 @@ export function createHopCount(host, api, params = {}) {
           showHelp();
           return true;
         case 'restart':
-        case 'new':
-          el.overlay.innerHTML = '';
           startGame();
+          return true;
+        case 'new':
+        case 'enew':
+          if (g.phase === 'ready') {
+            openStage();
+          } else if (g.phase === 'over') {
+            startGame();
+          } else {
+            audio.nope();
+            ui.message(
+              `"${g.stage.file}" is already open. :restart starts over.`,
+              'info'
+            );
+          }
           return true;
         case 'w':
           save();
