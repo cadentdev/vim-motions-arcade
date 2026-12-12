@@ -265,6 +265,19 @@ export class ArcadeAudio {
     });
   }
 
+  /** `:w` on a safe line: a soft two-note "written". */
+  save() {
+    this.tone({ freq: 587, dur: 0.09, type: 'triangle', vol: 0.24 });
+    this.tone({
+      freq: 880,
+      dur: 0.22,
+      type: 'triangle',
+      vol: 0.24,
+      delay: 0.08,
+    });
+    this.noise({ dur: 0.05, vol: 0.06, freq: 6000, filter: 'highpass' });
+  }
+
   /** `:set relativenumber` switching on. */
   reveal() {
     this.tone({ freq: 300, to: 1500, dur: 0.35, type: 'sine', vol: 0.2 });

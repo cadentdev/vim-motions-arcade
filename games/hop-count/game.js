@@ -14,6 +14,10 @@ import {
   MAX_LEAP,
   leapNeeded,
   bitAt,
+  saveAt,
+  onPad,
+  respawnPoint,
+  KEY_UNLOCKS,
 } from './model.js';
 
 const C = {
@@ -37,6 +41,11 @@ const LEAP_TIME = 0.17;
 const BEST_KEY = 'vma.hop-count.best';
 
 const kbd = (s) => `<kbd>${s}</kbd>`;
+/** A command with the Enter that runs it: `:q` `Enter`. */
+const cmd = (name) => `${kbd(':' + name)} ${kbd('Enter')}`;
+/** A short command spelled key by key, for people new to it. */
+const spell = (name) =>
+  `${kbd(':')}${[...name].map(kbd).join('')}${kbd('Enter')}`;
 
 const LATE_TIPS = [
   () => `A counted leap is one move. Nothing can touch you in the air.`,
@@ -44,28 +53,58 @@ const LATE_TIPS = [
   (d) =>
     `Don't count lines yourself. The gutter already did: read it, type it, press ${kbd(d)}.`,
   () =>
-    `Need a breather? ${kbd(':help')} pauses. Finished? ${kbd(':q')} quits.`,
+    `Every safe line is a save point. ${cmd('w')} there, and a hit costs you less ground.`,
+  () =>
+    `Need a breather? ${cmd('help')} pauses. Finished? ${cmd('wq')} saves and quits.`,
   () =>
     `${kbd('0')} jumps to the start of the line and ${kbd('$')} to the end.`,
 ];
 
-function tipFor(stage) {
+/**
+ * The coach line. It depends on where the player is standing, so stage 1 can
+ * walk a beginner through moving, saving and leaping one step at a time.
+ */
+function tipFor(stage, pos, commandMode) {
   const d = stage.dirKey;
+  if (commandMode) {
+    return `Command mode: keys are text now, and the traffic waits. ${kbd('Enter')} runs what you typed, ${kbd('Esc')} backs out.`;
+  }
+  if (pos.row === stage.goalRow) {
+    return onPad(stage, pos)
+      ? `Last line. Save to finish the stage: ${spell('w')}`
+      : `Almost. Get onto the ${kbd(':w')} pad, then save to finish.`;
+  }
+  if (stage.n === 1) {
+    const row = stage.rows[pos.row];
+    if (row.gate && !row.saved) {
+      return `A save point. Hold ${kbd('Shift')} and tap ${kbd(';')} with your pinky to type ${kbd(':')} then press ${kbd('w')} and ${kbd('Enter')}.`;
+    }
+    if (row.gate) {
+      return `Saved. A hit now sends you back here, not to the top. Carry on with ${kbd('j')}.`;
+    }
+    if (pos.row === 0) {
+      return `You are in Normal mode: keys are moves. Rest your right index finger on ${kbd('j')} and press it to step down.`;
+    }
+    if (stage.rows[pos.row + 1]?.type === 'wall') {
+      return `A firewall. You can't step on it, so leap: type ${kbd('2')} then ${kbd('j')}. Save here first if you like: ${spell('w')}`;
+    }
+    return `Only ${kbd('j')} works here, so it's all timing. Wait for a gap, then go.`;
+  }
   switch (stage.n) {
-    case 1:
-      return `Press ${kbd('k')} to move up a line. Dodge the tokens and reach the ${kbd(':w')} line to save.`;
     case 2:
-      return `Now back down with ${kbd('j')}. ${kbd('h')} and ${kbd('l')} slide sideways: grab the gold bits.`;
+      return `Start top right, finish on the pad bottom left. Your index finger reaches from ${kbd('j')} to ${kbd('h')} and comes straight back.`;
     case 3:
-      return `Traffic is speeding up. Rest four fingers on ${kbd('h')}${kbd('j')}${kbd('k')}${kbd('l')} and don't look down.`;
+      return `Now the way back, with two new fingers: middle on ${kbd('k')} to go up, ring on ${kbd('l')} to go right.`;
     case 4:
-      return `The gutter now counts lines away from you. Firewalls can't be walked on, so leap: type ${kbd('2')} then ${kbd(d)}.`;
+      return `All four keys, one finger each: ${kbd('h')}${kbd('j')}${kbd('k')}${kbd('l')}. Grab the gold bits, then save on the last line.`;
     case 5:
-      return `Thicker firewalls. Read the gutter number on the line you want, type it, then ${kbd(d)}.`;
+      return `The gutter now counts lines away from you. Read the number on the line you want, type it, then ${kbd(d)}.`;
     case 6:
-      return `Counts work sideways too. Try ${kbd('5')}${kbd('l')} to cross a road in one move.`;
+      return `Thicker firewalls. Safe lines are save points: ${cmd('w')} there and a hit costs you less ground.`;
+    case 7:
+      return `A firewall standing upright. Leap it sideways with a count, such as ${kbd('3')}${kbd('h')} or ${kbd('3')}${kbd('l')}.`;
     default:
-      return LATE_TIPS[(stage.n - 7) % LATE_TIPS.length](d);
+      return LATE_TIPS[(stage.n - 8) % LATE_TIPS.length](d);
   }
 }
 
@@ -122,10 +161,11 @@ export function createHopCount(host, api, params = {}) {
           <button type="button" class="is-count" data-key="2">2</button>
           <button type="button" class="is-count" data-key="3">3</button>
           <button type="button" class="is-count" data-key="4">4</button>
-          <button type="button" data-key="h"><span>h<small>←</small></span></button>
-          <button type="button" data-key="j"><span>j<small>↓</small></span></button>
-          <button type="button" data-key="k"><span>k<small>↑</small></span></button>
-          <button type="button" data-key="l"><span>l<small>→</small></span></button>
+          <button type="button" data-key="h" data-arrow="←"><b>h</b><small>reach</small></button>
+          <button type="button" data-key="j" data-arrow="↓"><b>j</b><small>index</small></button>
+          <button type="button" data-key="k" data-arrow="↑"><b>k</b><small>middle</small></button>
+          <button type="button" data-key="l" data-arrow="→"><b>l</b><small>ring</small></button>
+          <button type="button" data-key=":" data-arrow=":"><b>;</b><small>pinky</small></button>
         </div>
       </footer>
     </section>`;
@@ -142,7 +182,10 @@ export function createHopCount(host, api, params = {}) {
     phase: 'playing',
     phaseT: 0,
     paused: false,
+    commandMode: false,
     help: false,
+    dirty: false, // moved since the last save
+    tipHtml: '',
     stage: null,
     stageT: 0,
     pos: { row: 0, col: 0 },
@@ -178,10 +221,13 @@ export function createHopCount(host, api, params = {}) {
     el.score.textContent = g.score.toLocaleString('en-US');
     el.stage.textContent = String(g.stage.n).padStart(2, '0');
     const shown = Math.max(START_LIVES, g.lives);
-    el.lives.innerHTML = Array.from(
-      { length: shown },
-      (_, i) => `<i class="${i < g.lives ? '' : 'is-lost'}"></i>`
-    ).join('');
+    el.lives.innerHTML =
+      g.stage.n === 1
+        ? '<span>free tries</span>'
+        : Array.from(
+            { length: shown },
+            (_, i) => `<i class="${i < g.lives ? '' : 'is-lost'}"></i>`
+          ).join('');
     if (popScore) {
       el.score.classList.remove('is-pop');
       void el.score.offsetWidth;
@@ -191,10 +237,19 @@ export function createHopCount(host, api, params = {}) {
   }
 
   function setTip(html) {
+    g.tipHtml = html;
     el.tip.innerHTML = html;
     el.tip.classList.remove('is-new');
     void el.tip.offsetWidth;
     el.tip.classList.add('is-new');
+  }
+
+  /** Re-read the coach line for where the player now stands. */
+  function refreshTip() {
+    const html = tipFor(g.stage, g.pos, g.commandMode);
+    if (html !== g.tipHtml) {
+      setTip(html);
+    }
   }
 
   function showCard(html) {
@@ -209,9 +264,13 @@ export function createHopCount(host, api, params = {}) {
         <tr><td>${kbd('h')} ${kbd('j')} ${kbd('k')} ${kbd('l')}</td><td>left, down, up, right</td></tr>
         <tr><td>${kbd('3')}${kbd('k')}</td><td>leap 3 lines up in one move (5 at most)</td></tr>
         <tr><td>${kbd('Esc')}</td><td>forget a half-typed count</td></tr>
-        <tr><td>${kbd(':q')} ${kbd('Enter')}</td><td>quit this game</td></tr>
-        <tr><td>${kbd(':restart')}</td><td>start over from stage 1</td></tr>
-        <tr><td>${kbd(':mute')} ${kbd(':music')}</td><td>sound and music on or off</td></tr>
+        <tr><td>${kbd(':')}</td><td>Command mode. It is ${kbd('Shift')} + ${kbd(';')}</td></tr>
+        <tr><td>${cmd('w')}</td><td>save, on any safe line</td></tr>
+        <tr><td>${cmd('q')}</td><td>quit, if you have saved</td></tr>
+        <tr><td>${cmd('wq')}</td><td>save your score and quit</td></tr>
+        <tr><td>${cmd('q!')}</td><td>quit and throw the score away</td></tr>
+        <tr><td>${cmd('restart')}</td><td>start over from stage 1</td></tr>
+        <tr><td>${cmd('mute')}</td><td>sound off or on (${kbd(':music')} for music)</td></tr>
       </table>
       <p class="is-foot">Paused. Press any key to carry on.</p>`);
   }
@@ -228,17 +287,17 @@ export function createHopCount(host, api, params = {}) {
     g.lives = START_LIVES;
     // `?stage=6` on the standalone page drops a level designer into a stage.
     const first = Math.max(1, Math.floor(Number(params.stage)) || 1);
-    loadStage(first, first % 2 === 1, Math.floor(COLS / 2));
+    loadStage(first, { fromBottom: first % 2 === 1 });
   }
 
-  function loadStage(n, fromBottom, col) {
-    const stage = buildStage(n, fromBottom);
+  function loadStage(n, from) {
+    const stage = buildStage(n, from);
     g.stage = stage;
     g.stageT = 0;
-    g.pos = { row: stage.startRow, col };
+    g.pos = { row: stage.startRow, col: stage.startCol };
     g.from = { ...g.pos };
     g.hopT = 1;
-    g.facing = { x: 0, y: fromBottom ? -1 : 1 };
+    g.facing = { x: 0, y: stage.dirKey === 'k' ? -1 : 1 };
     g.progress = 0;
     g.keys = 0;
     g.leaps = 0;
@@ -246,6 +305,7 @@ export function createHopCount(host, api, params = {}) {
     g.bitStreak = 0;
     g.pendingCount = 0;
     g.invuln = 0;
+    g.dirty = false;
     g.phase = 'playing';
     g.phaseT = 0;
     g.ghosts.length = 0;
@@ -254,20 +314,61 @@ export function createHopCount(host, api, params = {}) {
       <div class="hc-banner">
         <b>${String(n).padStart(2, '0')}</b><br /><span>${stage.name}</span>
       </div>`;
-    el.caps.classList.toggle('has-counts', stage.relnum);
-    setTip(tipFor(stage));
+    for (const key of ['h', 'j', 'k', 'l']) {
+      el.caps
+        .querySelector(`[data-key="${key}"]`)
+        .classList.toggle('is-locked', !stage.keys.includes(key));
+    }
+    refreshTip();
     ui.setFile(stage.file);
-    if (n === 4) {
+    if (n === 5) {
       ui.message(':set relativenumber', 'info');
       audio.reveal();
     } else {
       ui.message('');
     }
     audio.startMusic({
-      tempo: Math.min(152, 104 + n * 4),
-      intensity: n >= 5 ? 3 : n >= 2 ? 2 : 1,
+      tempo: Math.min(152, 100 + n * 4),
+      intensity: n >= 6 ? 3 : n >= 3 ? 2 : 1,
     });
     updateHud();
+  }
+
+  /** `:w`. Saves a checkpoint on a safe line, or finishes the stage. */
+  function save() {
+    if (g.phase !== 'playing') {
+      ui.message('Nothing to save right now.', 'info');
+      return;
+    }
+    if (g.hopT < 1) {
+      g.hopT = 1;
+      onLand();
+    }
+    const row = g.stage.rows[g.pos.row];
+    const firstSaveHere = !row.saved;
+    const result = saveAt(g.stage, g.pos);
+    if (result === 'road') {
+      audio.error();
+      ui.message("Can't save in traffic. Reach a safe line first.", 'error');
+    } else if (result === 'offpad') {
+      audio.error();
+      ui.message('Stand on the :w pad to finish the stage.', 'error');
+    } else if (result === 'goal') {
+      g.dirty = false;
+      stageClear();
+    } else {
+      g.dirty = false;
+      audio.save();
+      burst(g.pos.row, g.pos.col, C.mint, 14, 0.8);
+      if (firstSaveHere) {
+        addScore(20);
+        float(g.pos.row, g.pos.col, 'saved  +20', C.mint);
+      } else {
+        float(g.pos.row, g.pos.col, 'saved', C.mint);
+      }
+      ui.message(`"${g.stage.file}" written at line ${g.pos.row + 1}`, 'info');
+    }
+    refreshTip();
   }
 
   function stageClear() {
@@ -301,38 +402,50 @@ export function createHopCount(host, api, params = {}) {
   }
 
   function nextStage() {
-    loadStage(g.stage.n + 1, g.pos.row !== 0, g.pos.col);
+    loadStage(g.stage.n + 1, {
+      fromBottom: g.pos.row !== 0,
+      startCol: g.pos.col,
+    });
   }
 
   function die(car) {
     g.phase = 'dying';
     g.phaseT = 0;
-    g.lives--;
+    const freeTries = g.stage.n === 1;
+    if (!freeTries) {
+      g.lives--;
+    }
     g.stageDeaths++;
     g.pendingCount = 0;
     g.shake = 0.45;
     audio.die();
     burst(g.pos.row, g.pos.col, C.tangerine, 30, 1.6);
     burst(g.pos.row, g.pos.col, C.text, 10, 1);
-    ui.message(
-      `Run over by ${car.label}. ${g.lives > 0 ? `${g.lives} left.` : ''}`,
-      'error'
-    );
+    const back = g.stage.checkpoint ? 'Back to your last save.' : '';
+    const left = freeTries
+      ? 'Stage 1 has free tries.'
+      : g.lives > 0
+        ? `${g.lives} left.`
+        : '';
+    ui.message(`Run over by ${car.label}. ${back} ${left}`, 'error');
     updateHud();
   }
 
   function respawn() {
-    g.pos = { row: g.stage.startRow, col: g.pos.col };
+    g.pos = respawnPoint(g.stage);
     g.from = { ...g.pos };
     g.hopT = 1;
     g.invuln = 1.3;
+    g.dirty = false;
     g.phase = 'playing';
     ui.message('');
+    refreshTip();
     updateHud();
   }
 
   function gameOver() {
     g.phase = 'over';
+    g.dirty = false;
     audio.stopMusic();
     audio.gameOver();
     const isBest = g.score > g.best;
@@ -348,7 +461,15 @@ export function createHopCount(host, api, params = {}) {
         <div><dt>best</dt><dd>${g.best.toLocaleString('en-US')}</dd></div>
         <div><dt>stage</dt><dd>${g.stage.n}</dd></div>
       </dl>
-      <p class="is-foot">${kbd('Enter')} play again &nbsp; ${kbd(':q')} quit</p>`);
+      <p class="is-foot">${kbd('Enter')} play again &nbsp; ${cmd('q')} quit</p>`);
+  }
+
+  /** Keep the best score. `:q!` skips this, as it would in vim. */
+  function bankScore() {
+    if (g.score > g.best) {
+      g.best = g.score;
+      saveBest(g.best);
+    }
   }
 
   // ---- moving ------------------------------------------------------------
@@ -386,17 +507,29 @@ export function createHopCount(host, api, params = {}) {
     g.facing = step;
 
     const res = resolveMove(g.stage, g.pos, ev.key, ev.count);
+    if (res.blocked === 'locked') {
+      audio.nope();
+      const allowed = g.stage.keys.filter((k) => 'hjkl'.includes(k));
+      ui.message(
+        `${ev.key} unlocks at stage ${KEY_UNLOCKS[ev.key]}. This stage uses ${allowed.join(' and ')}.`,
+        'info'
+      );
+      return;
+    }
     if (res.blocked) {
       audio.bump();
       g.shake = Math.max(g.shake, 0.12);
       if (res.blocked === 'far') {
         ui.message(
-          `${ev.count}${ev.key} is too far. The longest leap is ${MAX_LEAP} lines.`,
+          `${ev.count}${ev.key} is too far. The longest leap is ${MAX_LEAP}.`,
           'error'
         );
+      } else if (res.blocked === 'gate') {
+        sparks(g.pos.row + step.y * 0.5, g.pos.col, C.butter);
+        ui.message('Save first to open the gate:  :w  then Enter', 'error');
       } else if (res.blocked === 'wall') {
         const need = leapNeeded(g.stage, g.pos, ev.key);
-        sparks(g.pos.row + step.y * 0.5, g.pos.col, C.rose);
+        sparks(g.pos.row + step.y * 0.5, g.pos.col + step.x * 0.5, C.rose);
         if (ev.hasCount) {
           ui.message(
             `${ev.count}${ev.key} lands inside the firewall.`,
@@ -416,6 +549,7 @@ export function createHopCount(host, api, params = {}) {
     g.hopT = 0;
     g.hopDist = res.distance;
     g.hopDur = isLeap ? LEAP_TIME : STEP_TIME;
+    g.dirty = true;
 
     const progress = Math.abs(res.row - g.stage.startRow);
     if (progress > g.progress) {
@@ -463,9 +597,7 @@ export function createHopCount(host, api, params = {}) {
         float(g.pos.row - 0.6, g.pos.col, 'ALL BITS  +150', C.mint);
       }
     }
-    if (g.pos.row === g.stage.goalRow) {
-      stageClear();
-    }
+    refreshTip();
   }
 
   // ---- particles ---------------------------------------------------------
@@ -522,14 +654,27 @@ export function createHopCount(host, api, params = {}) {
     g.time += dt;
     g.stageT += dt;
     g.shake = Math.max(0, g.shake - dt);
-    g.invuln = Math.max(0, g.invuln - dt);
 
-    stepStage(g.stage, g.phase === 'playing' ? dt : dt * 0.6);
-    if (g.phase !== 'playing') {
-      // stepStage advanced the stage clock; only play time should count
-      g.stage.time -= dt * 0.6;
+    if (g.commandMode) {
+      // Command mode freezes the traffic but not the clock, so a quick
+      // pinky still earns a better time bonus.
+      if (g.phase === 'playing') {
+        g.stage.time += dt;
+      }
+    } else {
+      g.invuln = Math.max(0, g.invuln - dt);
+      stepStage(g.stage, g.phase === 'playing' ? dt : dt * 0.6);
+      if (g.phase !== 'playing') {
+        // stepStage advanced the stage clock; only play time should count
+        g.stage.time -= dt * 0.6;
+      }
+      stepPhase(dt);
     }
 
+    stepEffects(dt);
+  }
+
+  function stepPhase(dt) {
     if (g.phase === 'playing') {
       if (g.hopT < 1) {
         g.hopT = Math.min(1, g.hopT + dt / g.hopDur);
@@ -558,7 +703,9 @@ export function createHopCount(host, api, params = {}) {
         nextStage();
       }
     }
+  }
 
+  function stepEffects(dt) {
     for (const p of g.particles) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -620,22 +767,55 @@ export function createHopCount(host, api, params = {}) {
 
       if (row.type === 'safe') {
         const isGoal = row.role === 'goal';
-        ctx.fillStyle = isGoal
-          ? `rgba(94,242,194,${0.2 + 0.08 * Math.sin(g.time * 5)})`
-          : 'rgba(241,236,255,0.06)';
+        const gateShut = row.gate && !row.saved;
+        const pulse = 0.5 + 0.5 * Math.sin(g.time * 5);
+        ctx.fillStyle = gateShut
+          ? `rgba(255,217,90,${0.16 + 0.1 * pulse})`
+          : isGoal
+            ? 'rgba(94,242,194,0.1)'
+            : row.saved
+              ? 'rgba(94,242,194,0.1)'
+              : 'rgba(241,236,255,0.06)';
         roundRect(ctx, x, y + 2, width, cell - 4, cell * 0.2);
         ctx.fill();
-        ctx.font = `800 ${Math.round(cell * 0.34)}px ${MONO}`;
+        ctx.font = `800 ${Math.round(cell * 0.32)}px ${MONO}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        const mid = y + cell / 2 + 1;
         if (isGoal) {
+          // the save pad: the cells where `:w` finishes the stage
+          const [c0, c1] = g.stage.pad ?? [0, COLS - 1];
+          const px = x + c0 * cell;
+          const pw = (c1 - c0 + 1) * cell;
+          ctx.fillStyle = `rgba(94,242,194,${0.22 + 0.12 * pulse})`;
+          roundRect(ctx, px, y + 2, pw, cell - 4, cell * 0.2);
+          ctx.fill();
           ctx.fillStyle = C.mint;
-          for (let i = 0; i < 3; i++) {
-            ctx.fillText(':w', x + width * (0.2 + i * 0.3), y + cell / 2 + 1);
+          const labels = g.stage.pad ? 1 : 3;
+          for (let i = 0; i < labels; i++) {
+            ctx.fillText(':w', px + (pw * (i + 0.5)) / labels, mid);
           }
+        } else if (gateShut) {
+          ctx.fillStyle = C.butter;
+          ctx.fillText('save gate   :w', x + width / 2, mid);
+        } else if (row.saved) {
+          ctx.fillStyle = 'rgba(94,242,194,0.55)';
+          ctx.fillText('saved', x + width / 2, mid);
         } else if (row.role !== 'start') {
-          ctx.fillStyle = 'rgba(241,236,255,0.16)';
-          ctx.fillText('~ safe ~', x + width / 2, y + cell / 2 + 1);
+          ctx.fillStyle = 'rgba(241,236,255,0.2)';
+          ctx.fillText('safe   :w saves', x + width / 2, mid);
+        }
+        if (g.stage.checkpoint?.row === r) {
+          ctx.fillStyle = C.mint;
+          roundRect(
+            ctx,
+            x - cell * 0.22,
+            y + cell * 0.2,
+            cell * 0.1,
+            cell * 0.6,
+            9
+          );
+          ctx.fill();
         }
       } else if (row.type === 'wall') {
         drawWall(x, y, width, r);
@@ -660,6 +840,36 @@ export function createHopCount(host, api, params = {}) {
       }
     });
     ctx.globalAlpha = 1;
+    drawVwall();
+  }
+
+  /** A firewall standing upright: tokens pass through, the cursor cannot. */
+  function drawVwall() {
+    const band = g.stage.vwall;
+    if (!band) {
+      return;
+    }
+    const { cell, ox, oy } = view;
+    const x = ox + band.col * cell + 3;
+    const w = band.thick * cell - 6;
+    const h = g.stage.rows.length * cell;
+    ctx.save();
+    ctx.globalAlpha = calm ? 0.7 : clamp01(g.stageT / 0.4) * 0.7;
+    roundRect(ctx, x, oy, w, h, cell * 0.16);
+    ctx.clip();
+    ctx.fillStyle = C.rose;
+    ctx.fillRect(x, oy, w, h);
+    ctx.strokeStyle = 'rgba(23,19,46,0.28)';
+    ctx.lineWidth = cell * 0.22;
+    const gap = cell * 0.7;
+    const slide = calm ? 0 : (g.time * cell * 0.5) % gap;
+    for (let dy = -cell + slide; dy < h + cell; dy += gap) {
+      ctx.beginPath();
+      ctx.moveTo(x - 2, oy + dy + cell);
+      ctx.lineTo(x + w + 2, oy + dy + cell - w);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function drawWall(x, y, width, r) {
@@ -785,19 +995,26 @@ export function createHopCount(host, api, params = {}) {
           const top = y + (cell - h) / 2;
           const tint = CAR_TINTS[car.tint];
 
-          // speed streaks trailing behind the token
-          ctx.strokeStyle = tint;
-          ctx.globalAlpha = appear * 0.3;
-          ctx.lineWidth = Math.max(1.5, cell * 0.05);
-          ctx.lineCap = 'round';
-          const tail = row.dir > 0 ? x - cell * 0.12 : x + w + cell * 0.12;
-          const reach = cell * (0.2 + row.speed * 0.09) * -row.dir;
-          for (const frac of [0.3, 0.7]) {
-            ctx.beginPath();
-            ctx.moveTo(tail, top + h * frac);
-            ctx.lineTo(tail + reach, top + h * frac);
-            ctx.stroke();
-          }
+          // exhaust: dots that drift back from the token and fade out
+          const tail = row.dir > 0 ? x - cell * 0.16 : x + w + cell * 0.16;
+          const puffs = row.express ? 4 : 3;
+          const flow = calm ? 0.5 : (g.time * (1.2 + row.speed * 0.45)) % 1;
+          ctx.fillStyle = tint;
+          [0.32, 0.68].forEach((frac, lane) => {
+            for (let i = 0; i < puffs; i++) {
+              const d = (i + ((flow + lane * 0.5) % 1)) / puffs;
+              ctx.globalAlpha = appear * 0.6 * (1 - d);
+              ctx.beginPath();
+              ctx.arc(
+                tail - row.dir * d * puffs * cell * 0.2,
+                top + h * frac,
+                cell * 0.055 * (1 - d * 0.5),
+                0,
+                Math.PI * 2
+              );
+              ctx.fill();
+            }
+          });
           ctx.globalAlpha = appear;
 
           ctx.fillStyle = tint;
@@ -1007,6 +1224,20 @@ export function createHopCount(host, api, params = {}) {
     if (g.paused || g.help) {
       ctx.fillStyle = 'rgba(23,19,46,0.55)';
       ctx.fillRect(0, 0, view.w, view.h);
+    } else if (g.commandMode) {
+      // a warm tint and a label make the change of mode hard to miss
+      ctx.fillStyle = 'rgba(255,217,90,0.08)';
+      ctx.fillRect(0, 0, view.w, view.h);
+      ctx.font = `800 12px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const label = 'COMMAND MODE  ·  traffic waits';
+      const tw = ctx.measureText(label).width + 28;
+      ctx.fillStyle = C.butter;
+      roundRect(ctx, view.w / 2 - tw / 2, 12, tw, 26, 13);
+      ctx.fill();
+      ctx.fillStyle = C.ink;
+      ctx.fillText(label, view.w / 2, 26);
     }
   }
 
@@ -1085,13 +1316,29 @@ export function createHopCount(host, api, params = {}) {
       }
     },
 
-    onCommand(cmd) {
-      switch (cmd.name) {
+    onCommand(command) {
+      switch (command.name) {
         case 'q':
-        case 'wq':
-          if (g.score > g.best) {
-            saveBest(g.score);
+          // From stage 2 on, vim's own rule applies: no quitting over
+          // unsaved changes without a bang.
+          if (!command.bang && g.dirty && g.stage.n >= 2) {
+            audio.error();
+            ui.message(
+              'E37: No write since last change (add ! to override)',
+              'error'
+            );
+            setTip(
+              `You have moved since your last save. ${cmd('wq')} saves your score and quits. ${cmd('q!')} quits without saving.`
+            );
+            return true;
           }
+          if (!command.bang) {
+            bankScore();
+          }
+          api.exit();
+          return true;
+        case 'wq':
+          bankScore();
           api.exit();
           return true;
         case 'help':
@@ -1103,16 +1350,15 @@ export function createHopCount(host, api, params = {}) {
           startGame();
           return true;
         case 'w':
-          ui.message('Nothing to write yet. Reach the :w line first.', 'info');
+          save();
           return true;
         case 'set': {
-          const on = ['rnu', 'relativenumber'].includes(cmd.args);
-          const off = ['nornu', 'norelativenumber'].includes(cmd.args);
+          const on = ['rnu', 'relativenumber'].includes(command.args);
+          const off = ['nornu', 'norelativenumber'].includes(command.args);
           if (!on && !off) {
             return false;
           }
           g.stage.relnum = on;
-          el.caps.classList.toggle('has-counts', on);
           audio.reveal();
           return true;
         }
@@ -1121,8 +1367,17 @@ export function createHopCount(host, api, params = {}) {
       }
     },
 
-    setPaused(paused) {
-      g.paused = paused;
+    /** reason 'command': the command line opened or closed. */
+    setPaused(paused, reason) {
+      if (reason === 'command') {
+        g.commandMode = paused;
+        if (paused) {
+          flashCap(':');
+        }
+        refreshTip();
+      } else {
+        g.paused = paused;
+      }
       lastFrame = window.performance.now();
     },
 

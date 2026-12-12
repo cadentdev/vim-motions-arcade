@@ -6,7 +6,7 @@
 import { GAMES } from './registry.js';
 
 const HELP =
-  'j down · k up · 3j three down · gg top · G bottom · Enter play · :q quit · :mute';
+  'j down · k up · 3j three down · gg top · G bottom · Enter play · :q then Enter quits · :mute';
 
 export function createLobby(host, api, params = {}) {
   const { audio, ui } = api;
@@ -35,7 +35,7 @@ export function createLobby(host, api, params = {}) {
         <div class="lobby-how">
           <kbd>j</kbd><kbd>k</kbd><em>choose</em>
           <kbd>Enter</kbd><em>play</em>
-          <kbd>:q</kbd><em>quit</em>
+          <kbd>:q</kbd><kbd>Enter</kbd><em>quit</em>
         </div>
       </div>
       <ol class="lobby-list">

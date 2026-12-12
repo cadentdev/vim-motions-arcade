@@ -41,14 +41,17 @@ There is no build step for the prototypes. Any static file server pointed at
 4. **vim's own interface is the interface.** A status line shows the mode and
    file, pending keys appear where `showcmd` puts them, and errors read like
    vim's (`E492: Not an editor command`).
-5. **Every screen can be quit with `:q`.** `:q` leaves a game, and `:q` in the
-   lobby leaves the arcade. `ZZ` and `ZQ` work too. Quitting vim is the first
-   thing beginners need to learn.
-6. **Arrow keys are off.** Pressing one plays a buzzer and shows which of
+5. **Every screen can be quit with `:q` then `Enter`.** That leaves a game,
+   and in the lobby it leaves the arcade. `ZZ` and `ZQ` work too. Always show
+   the `Enter`: a beginner does not know a command needs it.
+6. **Teach the home row.** Introduce keys one finger at a time, and name the
+   finger. `:` is `Shift` + `;` under the right pinky, so Command mode comes
+   early and keeps the hand in place.
+7. **Arrow keys are off.** Pressing one plays a buzzer and shows which of
    `h j k l` to use instead.
-7. **Sound on every action.** All audio is synthesized with Web Audio, so
+8. **Sound on every action.** All audio is synthesized with Web Audio, so
    there are no asset files. Moves climb a scale, so a clean run plays a tune.
-8. **Modern look.** Old arcade games are the inspiration for the mechanics,
+9. **Modern look.** Old arcade games are the inspiration for the mechanics,
    not the visuals: large display type, a small cast of colors, smooth motion.
 
 ## The games
@@ -69,21 +72,41 @@ Listed in teaching order. Only Hop Count is built.
 
 ### 1. Hop Count (built)
 
-Cross a busy file from one safe line to the other. Roads carry moving tokens
-(`null`, `TODO`, `=>`); touching one costs a life. Each crossing ends on a
-`:w` line, and the next stage runs the other way, so `j` gets as much practice
-as `k`.
+Cross a busy file from one safe line to another. Roads carry moving tokens
+(`null`, `TODO`, `=>`); touching one costs a life. The opening stages add one
+finger at a time, so the right hand settles on the home row: index on `j`,
+middle on `k`, ring on `l`, pinky on `;`.
 
-- Stages 1 to 3 use only `h j k l`. Gold bits on the roads reward `h` and `l`.
-- Stage 4 switches on `:set relativenumber` and introduces firewalls: lines
-  that cannot be stood on. The only way past is a count, such as `2j`.
-- While a count is pending, the board outlines where each direction would
-  land, and the matching gutter number lights up.
-- Leaps are capped at 5 lines so that `99k` cannot skip a stage.
-- Scoring rewards progress, bits, counted leaps, speed and clean stages.
+| Stage | Keys               | Route                             | Teaches                                   |
+| ----- | ------------------ | --------------------------------- | ----------------------------------------- |
+| 1     | `j`, `:w`, `2j`    | straight down                     | Normal and Command mode, saving, one leap |
+| 2     | `j` `h`            | top right to a pad at bottom left | the index finger's reach to `h`           |
+| 3     | `k` `l`            | bottom left to a pad at top right | middle and ring fingers                   |
+| 4     | all four           | across, collecting gold bits      | the whole hand                            |
+| 5     | + relative numbers | firewalls                         | reading the gutter: `3k`                  |
+| 6     | all                | thicker firewalls                 | bigger counts                             |
+| 7     | all                | an upright firewall               | sideways counts: `3h`                     |
+| 8+    | all                | generated, faster each time       | speed                                     |
 
-Commands: `:q`, `:help`, `:restart`, `:mute`, `:music`,
-`:set relativenumber`, `:set norelativenumber`.
+- **Saving.** `:w` then `Enter` works on any safe line. It sets the spot a hit
+  sends you back to. On the last line it finishes the stage. Stage 1 has a
+  save gate that will not open until you save, so everyone does it once.
+- **Modes.** Typing `:` tints the board, freezes the traffic and labels the
+  screen COMMAND MODE. The stage clock keeps running, so a quick pinky earns a
+  better time bonus.
+- **Locked keys.** Keys a stage has not introduced are dimmed on the on-screen
+  keyboard and answer with the stage that unlocks them.
+- **Firewalls** cannot be stood on. A count is the only way across. While a
+  count is pending, the board outlines where each direction would land.
+- **Leaps are capped at 5** so that `99k` cannot skip a stage.
+- **Stage 1 has free tries.** Lives start counting at stage 2.
+- **Quitting follows vim's rule from stage 2.** `:q` refuses with
+  `E37: No write since last change` if you have moved since your last save.
+  `:wq` keeps your best score and quits; `:q!` quits and discards it.
+
+Commands, each run with `Enter`: `:w`, `:q`, `:wq`, `:q!`, `:help`,
+`:restart`, `:mute`, `:music`, `:set relativenumber`,
+`:set norelativenumber`. `ZZ` and `ZQ` work as in vim.
 
 ### 2. Pellet Maze
 
@@ -156,7 +179,8 @@ tests/unit/arcade/    unit tests for the parser and the Hop Count model
 2. Create `games/<id>/game.js` exporting `create<Name>(host, api, params)`.
    It returns `{ onEvent, onCommand, setPaused, destroy }`. The shell sends it
    parsed vim events (`{ type: 'motion', key: 'j', count: 3 }`) and commands.
-3. Handle `q` in `onCommand` by calling `api.exit()`.
+3. Handle `q` in `onCommand` by calling `api.exit()`. `setPaused(paused,
+reason)` is called with reason `'command'` when the command line opens.
 4. Add a `load` function to the game's entry in `registry.js`, and a
    stand-alone `index.html` beside the game.
 5. If the game needs new motions, pass them to `VimKeys` in the shell.

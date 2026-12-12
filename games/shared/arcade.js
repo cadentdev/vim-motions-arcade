@@ -34,8 +34,8 @@ export function boot({ root, screens, start, home = start }) {
         <div class="vma-cmd">
           <span class="vma-cmd-text" role="status"></span>
           <span class="vma-hints">
-            <button type="button" data-keys=":help">:help</button>
-            <button type="button" data-keys=":q">:q</button>
+            <button type="button" data-keys=":help">:help + Enter</button>
+            <button type="button" data-keys=":q">:q + Enter</button>
           </span>
         </div>
       </footer>
@@ -166,15 +166,15 @@ export function boot({ root, screens, start, home = start }) {
           audio.cmdKey();
         } else {
           audio.cmdOpen();
-          screen?.setPaused?.(true);
+          screen?.setPaused?.(true, 'command');
         }
         return;
       case 'cmdline-cancel':
         audio.cmdCancel();
-        screen?.setPaused?.(false);
+        screen?.setPaused?.(false, 'command');
         return;
       case 'command':
-        screen?.setPaused?.(false);
+        screen?.setPaused?.(false, 'command');
         runCommand(ev);
         return;
       case 'count':
@@ -220,9 +220,7 @@ export function boot({ root, screens, start, home = start }) {
   function onFocusChange() {
     const focused = document.hasFocus();
     focusEl.classList.toggle('is-on', !focused);
-    if (parser.mode !== 'cmdline') {
-      screen?.setPaused?.(!focused);
-    }
+    screen?.setPaused?.(!focused, 'focus');
   }
 
   window.addEventListener('keydown', onKeyDown);
@@ -253,8 +251,8 @@ export function boot({ root, screens, start, home = start }) {
         <h1>You <b>quit vim.</b></h1>
         <p>${
           standalone
-            ? 'Level closed. That <kbd>:q</kbd> you just typed is the most searched-for vim command there is, and now it lives in your fingers.'
-            : 'Arcade closed. That <kbd>:q</kbd> you just typed is the most searched-for vim command there is, and now it lives in your fingers.'
+            ? 'Level closed. That <kbd>:q</kbd> <kbd>Enter</kbd> you just typed is the most searched-for vim command there is, and now it lives in your fingers.'
+            : 'Arcade closed. That <kbd>:q</kbd> <kbd>Enter</kbd> you just typed is the most searched-for vim command there is, and now it lives in your fingers.'
         }</p>
         <p>Press <kbd>Enter</kbd> to ${standalone ? 'play again' : 'open the arcade again'}.${
           standalone

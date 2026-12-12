@@ -26,17 +26,22 @@ const TOKEN_LABELS = {
   4: ['null', 'goto', 'TODO', 'void', 'eval', 'oops', 'hack', 'sudo'],
 };
 
-const STAGE_NAMES = [
-  'first steps',
-  'both ways',
+const STAGE_NAMES = {
+  1: 'index finger',
+  2: 'reach for h',
+  3: 'k and l',
+  4: 'whole hand',
+  5: 'the gutter',
+  6: 'thick walls',
+  7: 'sideways',
+};
+const LATE_NAMES = [
   'rush hour',
-  'the firewall',
-  'thick walls',
-  'wide strides',
   'express lane',
   'double leap',
   'gridlock',
   'long jump',
+  'wide strides',
 ];
 
 /** Small seeded random number generator, so stages are reproducible. */
@@ -51,13 +56,31 @@ export function mulberry32(seed) {
   };
 }
 
+/**
+ * The hand-made opening, listed top to bottom between the two end lines.
+ * `gate` is a safe line that will not let you past until you save on it.
+ */
 const HAND_MADE = {
-  1: ['road', 'road', 'safe', 'road', 'road'],
-  2: ['road', 'road', 'safe', 'road', 'road', 'road'],
-  3: ['road', 'road', 'road', 'safe', 'road', 'road', 'road'],
-  4: ['road', 'road', 'safe', 'wall', 'safe', 'road', 'road'],
-  5: ['road', 'safe', 'wall', 'wall', 'safe', 'road', 'wall', 'road'],
+  1: ['road', 'gate', 'road', 'road', 'safe', 'wall', 'road'],
+  2: ['road', 'road', 'safe', 'wall', 'road', 'road'],
+  3: ['road', 'road', 'wall', 'safe', 'road', 'road'],
+  4: ['road', 'road', 'road', 'safe', 'road', 'road', 'road'],
+  5: ['road', 'road', 'safe', 'wall', 'safe', 'road', 'road'],
+  6: ['road', 'safe', 'wall', 'wall', 'safe', 'road', 'wall', 'road'],
+  7: ['road', 'road', 'safe', 'road', 'road', 'road'],
 };
+
+/** Which motion keys each stage allows. Later stages allow everything. */
+const ALL_KEYS = ['h', 'j', 'k', 'l', '0', '$'];
+const STAGE_KEYS = { 1: ['j'], 2: ['j', 'h'], 3: ['k', 'l'] };
+
+/** The stage in which a key is first allowed in a stage that uses it. */
+export const KEY_UNLOCKS = { j: 1, h: 2, k: 3, l: 3, 0: 4, $: 4 };
+
+/** How hard the traffic is: the three one-hand stages all stay gentle. */
+function difficulty(n) {
+  return n <= 3 ? 1 : n - 2;
+}
 
 /**
  * The line types between the two safe end lines, listed top to bottom.
@@ -68,10 +91,11 @@ export function interiorLayout(n, rand) {
   if (HAND_MADE[n]) {
     return [...HAND_MADE[n]];
   }
-  const length = Math.min(11, 6 + Math.floor(n / 2));
+  const d = difficulty(n);
+  const length = Math.min(11, 6 + Math.floor(d / 2));
   const rows = new Array(length).fill('road');
-  const wallGroups = 1 + (n >= 7 ? 1 : 0) + (n >= 10 ? 1 : 0);
-  const maxThick = n >= 9 ? MAX_LEAP - 1 : n >= 7 ? 3 : 2;
+  const wallGroups = 1 + (d >= 7 ? 1 : 0) + (d >= 10 ? 1 : 0);
+  const maxThick = d >= 9 ? MAX_LEAP - 1 : d >= 7 ? 3 : 2;
 
   for (let g = 0; g < wallGroups; g++) {
     for (let attempt = 0; attempt < 24; attempt++) {
@@ -90,7 +114,7 @@ export function interiorLayout(n, rand) {
     }
   }
 
-  // One calm line to catch your breath, never next to another safe line.
+  // One calm line to catch your breath (and save on).
   const candidates = [];
   for (let r = 1; r < length - 1; r++) {
     if (rows[r] === 'road') {
@@ -104,12 +128,14 @@ export function interiorLayout(n, rand) {
 }
 
 function buildRoad(n, rand, index) {
-  const base = Math.min(5.2, 1.3 + 0.24 * n);
-  const express = n >= 6 && rand() < 0.22;
+  const d = difficulty(n);
+  const base = Math.min(5.2, 1.3 + 0.24 * d);
+  const express = d >= 6 && rand() < 0.22;
   const speed = base * (0.8 + rand() * 0.45) * (express ? 1.7 : 1);
   const dir = (index + (rand() < 0.3 ? 1 : 0)) % 2 === 0 ? 1 : -1;
-  const minGap = (express ? 6 : 3.2) + speed * 0.55;
-  const maxLen = n === 1 ? 3 : 4;
+  // Stage 1 has no way to dodge, so its roads are extra sparse.
+  const minGap = (express ? 6 : n === 1 ? 7 : 3.2) + speed * 0.55;
+  const maxLen = n <= 3 ? 3 : 4;
 
   const cars = [];
   let x = 0;
@@ -134,11 +160,12 @@ function buildRoad(n, rand, index) {
   return { type: 'road', dir, speed, express, cars };
 }
 
-function placeBits(n, rows, rand) {
-  if (n < 2) {
+function placeBits(n, rows, vwall, rand) {
+  // Bits need all four keys to collect, so they start at stage 4.
+  if (n < 4) {
     return [];
   }
-  const want = Math.min(5, 1 + Math.floor(n / 2) + 1);
+  const want = Math.min(5, 2 + Math.floor(difficulty(n) / 2));
   const open = [];
   rows.forEach((row, r) => {
     if (row.type === 'road') {
@@ -149,7 +176,11 @@ function placeBits(n, rows, rand) {
   for (let i = 0; i < want * 6 && bits.length < want; i++) {
     const row = open[Math.floor(rand() * open.length)];
     const col = 1 + Math.floor(rand() * (COLS - 2));
-    if (!bits.some((b) => b.row === row && Math.abs(b.col - col) < 2)) {
+    const inWall = vwall && col >= vwall.col && col < vwall.col + vwall.thick;
+    if (
+      !inWall &&
+      !bits.some((b) => b.row === row && Math.abs(b.col - col) < 2)
+    ) {
       bits.push({ row, col, taken: false });
     }
   }
@@ -157,16 +188,57 @@ function placeBits(n, rows, rand) {
 }
 
 /**
+ * A vertical firewall: a band of columns the cursor cannot stand in, crossed
+ * with a sideways count such as `3h`. Tokens drive straight through it. The
+ * save pad sits on the far side from where the player starts.
+ */
+function placeVwall(n, startCol, rand) {
+  const wanted = n === 7 || (n >= 8 && rand() < 0.4);
+  if (!wanted) {
+    return { vwall: null, pad: null };
+  }
+  const thick = n === 7 ? 2 : 1 + Math.floor(rand() * 3);
+  if (startCol <= 7) {
+    return { vwall: { col: 9, thick }, pad: [COLS - 4, COLS - 1] };
+  }
+  return { vwall: { col: 8 - thick, thick }, pad: [0, 3] };
+}
+
+/**
  * Build a stage.
  * @param {number} n 1-based stage number
- * @param {boolean} fromBottom true when the player starts on the last line
+ * @param {object} [from] where the player is coming from
+ * @param {boolean} [from.fromBottom] start on the last line (stages 4+)
+ * @param {number} [from.startCol] the player's current column
  */
-export function buildStage(n, fromBottom = true) {
+export function buildStage(n, { fromBottom = true, startCol = 8 } = {}) {
   const rand = mulberry32(n * 7919 + 17);
+
+  // The three one-hand stages have fixed routes.
+  let pad = null;
+  if (n === 1) {
+    fromBottom = false;
+    startCol = Math.floor(COLS / 2);
+  } else if (n === 2) {
+    fromBottom = false;
+    startCol = COLS - 1;
+    pad = [0, 3];
+  } else if (n === 3) {
+    fromBottom = true;
+    startCol = Math.min(startCol, 3);
+    pad = [COLS - 4, COLS - 1];
+  }
+
   const interior = interiorLayout(n, rand);
   const rows = [{ type: 'safe' }];
   interior.forEach((type, i) => {
-    rows.push(type === 'road' ? buildRoad(n, rand, i) : { type });
+    if (type === 'road') {
+      rows.push(buildRoad(n, rand, i));
+    } else if (type === 'gate') {
+      rows.push({ type: 'safe', gate: true, saved: false });
+    } else {
+      rows.push({ type });
+    }
   });
   rows.push({ type: 'safe' });
 
@@ -176,16 +248,26 @@ export function buildStage(n, fromBottom = true) {
   rows[startRow].role = 'start';
   rows[goalRow].role = 'goal';
 
+  let vwall = null;
+  if (n >= 7) {
+    ({ vwall, pad } = placeVwall(n, startCol, rand));
+  }
+
   return {
     n,
-    name: STAGE_NAMES[(n - 1) % STAGE_NAMES.length],
+    name: STAGE_NAMES[n] ?? LATE_NAMES[(n - 8) % LATE_NAMES.length],
     file: `stage-${String(n).padStart(2, '0')}.txt`,
     rows,
     startRow,
+    startCol,
     goalRow,
     dirKey: fromBottom ? 'k' : 'j',
-    relnum: n >= 4,
-    bits: placeBits(n, rows, rand),
+    keys: STAGE_KEYS[n] ?? ALL_KEYS,
+    relnum: n >= 5,
+    pad,
+    vwall,
+    checkpoint: null,
+    bits: placeBits(n, rows, vwall, rand),
     time: 0,
   };
 }
@@ -227,13 +309,37 @@ export function carAt(stage, rowIndex, col) {
   return null;
 }
 
+const inVwall = (stage, col) =>
+  Boolean(stage.vwall) &&
+  col >= stage.vwall.col &&
+  col < stage.vwall.col + stage.vwall.thick;
+
 /**
  * Work out where a motion lands.
- * Counts leap straight to the target line: nothing in between can touch you.
- * @returns {{ row: number, col: number, blocked: null|'wall'|'edge'|'far', distance: number }}
+ * Counts leap straight to the target: nothing in between can touch you.
+ *
+ * `blocked` says why a move was refused:
+ * - `locked`: this stage does not allow the key yet
+ * - `far`: a count longer than MAX_LEAP
+ * - `gate`: an unsaved save gate is in the way
+ * - `wall`: the landing spot is inside a firewall
+ * - `edge`: there is nowhere to go
+ * @returns {{ row: number, col: number, blocked: null|string, distance: number }}
  */
 export function resolveMove(stage, pos, key, count = 1) {
   const lastRow = stage.rows.length - 1;
+  const stay = (blocked) => ({
+    row: pos.row,
+    col: pos.col,
+    blocked,
+    distance: 0,
+  });
+  if (stage.keys && !stage.keys.includes(key)) {
+    return stay('locked');
+  }
+  if ('hjkl'.includes(key) && count > MAX_LEAP) {
+    return stay('far');
+  }
   let { row, col } = pos;
   switch (key) {
     case 'h':
@@ -243,12 +349,10 @@ export function resolveMove(stage, pos, key, count = 1) {
       col = Math.min(COLS - 1, col + count);
       break;
     case 'k':
+      row = Math.max(0, row - count);
+      break;
     case 'j':
-      if (count > MAX_LEAP) {
-        return { row, col, blocked: 'far', distance: 0 };
-      }
-      row =
-        key === 'k' ? Math.max(0, row - count) : Math.min(lastRow, row + count);
+      row = Math.min(lastRow, row + count);
       break;
     case '0':
       col = 0;
@@ -257,23 +361,40 @@ export function resolveMove(stage, pos, key, count = 1) {
       col = COLS - 1;
       break;
     default:
-      return { row, col, blocked: 'edge', distance: 0 };
+      return stay('edge');
   }
   const distance = Math.abs(row - pos.row) + Math.abs(col - pos.col);
   if (distance === 0) {
-    return { row: pos.row, col: pos.col, blocked: 'edge', distance: 0 };
+    return stay('edge');
   }
-  if (stage.rows[row].type === 'wall') {
-    return { row: pos.row, col: pos.col, blocked: 'wall', distance: 0 };
+  // A closed gate stops anything that starts on it or passes over it.
+  const step = Math.sign(row - pos.row);
+  for (let r = pos.row; step !== 0 && r !== row; r += step) {
+    if (stage.rows[r].gate && !stage.rows[r].saved) {
+      return stay('gate');
+    }
+  }
+  if (stage.rows[row].type === 'wall' || inVwall(stage, col)) {
+    return stay('wall');
   }
   return { row, col, blocked: null, distance };
 }
 
 /**
  * The smallest count that carries the player past the firewall in front of
- * them, or 0 when no line beyond it exists.
+ * them, or 0 when there is nothing to land on beyond it.
  */
 export function leapNeeded(stage, pos, key) {
+  if (key === 'h' || key === 'l') {
+    const step = key === 'h' ? -1 : 1;
+    let col = pos.col + step;
+    let count = 1;
+    while (inVwall(stage, col)) {
+      col += step;
+      count++;
+    }
+    return col >= 0 && col < COLS ? count : 0;
+  }
   const step = key === 'k' ? -1 : key === 'j' ? 1 : 0;
   if (step === 0) {
     return 0;
@@ -285,6 +406,40 @@ export function leapNeeded(stage, pos, key) {
     count++;
   }
   return stage.rows[row] ? count : 0;
+}
+
+/** True when the cell is on the stage's save pad (the whole goal line if none). */
+export function onPad(stage, pos) {
+  if (pos.row !== stage.goalRow) {
+    return false;
+  }
+  return !stage.pad || (pos.col >= stage.pad[0] && pos.col <= stage.pad[1]);
+}
+
+/**
+ * `:w`. Saving works on safe lines only. On the goal's save pad it finishes
+ * the stage; elsewhere it sets the spot a hit sends you back to, and opens a
+ * save gate.
+ * @returns {'goal'|'checkpoint'|'offpad'|'road'}
+ */
+export function saveAt(stage, pos) {
+  const row = stage.rows[pos.row];
+  if (row.type !== 'safe') {
+    return 'road';
+  }
+  if (pos.row === stage.goalRow) {
+    return onPad(stage, pos) ? 'goal' : 'offpad';
+  }
+  row.saved = true;
+  stage.checkpoint = { row: pos.row, col: pos.col };
+  return 'checkpoint';
+}
+
+/** Where a hit sends the player: the last save, or the stage's start. */
+export function respawnPoint(stage) {
+  return stage.checkpoint
+    ? { ...stage.checkpoint }
+    : { row: stage.startRow, col: stage.startCol };
 }
 
 /** The uncollected bit on a cell, or null. */

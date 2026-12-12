@@ -888,28 +888,54 @@ button {
 }
 
 .hc-caps button {
-  width: 40px;
-  height: 40px;
+  position: relative;
+  width: 46px;
+  height: 50px;
+  padding: 0;
   border-radius: 11px;
   background: var(--pane-2);
   border: 1px solid var(--line);
   border-bottom-width: 4px;
-  font-weight: 800;
-  font-size: 15px;
   cursor: pointer;
   display: grid;
-  place-items: center;
-  line-height: 1;
+  place-content: center;
+  justify-items: center;
+  line-height: 1.05;
   transition:
     transform 0.06s,
-    background 0.12s;
+    background 0.12s,
+    opacity 0.2s;
 }
 
+.hc-caps button b {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+/* the finger that belongs on the key */
 .hc-caps button small {
-  display: block;
+  font-size: 8.5px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+/* the direction, or the shifted character, in the corner */
+.hc-caps button[data-arrow]::after {
+  content: attr(data-arrow);
+  position: absolute;
+  top: 2px;
+  right: 5px;
   font-size: 9px;
   color: var(--muted);
-  font-weight: 400;
+}
+
+.hc-caps button[data-key='j'] {
+  border-color: var(--tangerine);
+}
+
+.hc-caps button.is-locked {
+  opacity: 0.32;
+  border-style: dashed;
 }
 
 .hc-caps button.is-hit {
@@ -919,7 +945,8 @@ button {
   transform: translateY(3px);
 }
 
-.hc-caps button.is-hit small {
+.hc-caps button.is-hit small,
+.hc-caps button.is-hit::after {
   color: var(--ink);
 }
 
@@ -928,13 +955,20 @@ button {
 }
 
 .hc-caps .is-count {
-  display: none;
-  width: 32px;
+  width: 30px;
+  height: 36px;
+  align-self: center;
   color: var(--butter);
+  font-weight: 800;
 }
 
-.hc-caps.has-counts .is-count {
-  display: grid;
+.hc-lives span {
+  color: var(--mint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {
@@ -950,6 +984,15 @@ button {
 
   .hc-caps {
     justify-content: center;
+    gap: 4px;
+  }
+
+  .hc-caps button {
+    width: 42px;
+  }
+
+  .hc-caps .is-count {
+    width: 27px;
   }
 }
 

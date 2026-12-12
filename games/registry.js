@@ -6,8 +6,8 @@ export const GAMES = [
   {
     id: 'hop-count',
     name: 'Hop Count',
-    keys: 'h j k l · counts like 3k',
-    desc: 'Cross a busy file one line at a time, then learn to leap firewalls by typing a number first.',
+    keys: 'j first, then h k l · :w · counts like 3k',
+    desc: 'Cross a busy file one finger at a time. Save with :w, then learn to leap firewalls by typing a number first.',
     load: () => import('./hop-count/game.js').then((m) => m.createHopCount),
   },
   {

@@ -10,6 +10,9 @@ import {
   resolveMove,
   leapNeeded,
   bitAt,
+  saveAt,
+  onPad,
+  respawnPoint,
   interiorLayout,
   mulberry32,
 } from '../../../games/hop-count/model.js';
@@ -39,53 +42,105 @@ function fixture() {
 
 describe('buildStage', () => {
   it('is deterministic', () => {
-    expect(buildStage(7, true)).toEqual(buildStage(7, true));
+    expect(buildStage(9, { fromBottom: true, startCol: 3 })).toEqual(
+      buildStage(9, { fromBottom: true, startCol: 3 })
+    );
   });
 
-  it('starts and ends on safe lines, flipping with direction', () => {
-    const up = buildStage(1, true);
-    expect(up.startRow).toBe(up.rows.length - 1);
-    expect(up.goalRow).toBe(0);
-    expect(up.dirKey).toBe('k');
-    const down = buildStage(2, false);
+  it('stage 1 is a straight drop that only allows j', () => {
+    const stage = buildStage(1);
+    expect(stage.keys).toEqual(['j']);
+    expect(stage.startRow).toBe(0);
+    expect(stage.startCol).toBe(Math.floor(COLS / 2));
+    expect(stage.goalRow).toBe(stage.rows.length - 1);
+    expect(stage.pad).toBeNull();
+    // one save gate, and one firewall that needs exactly 2j
+    expect(stage.rows.filter((r) => r.gate)).toHaveLength(1);
+    const wall = stage.rows.findIndex((r) => r.type === 'wall');
+    expect(stage.rows[wall - 1].type).toBe('safe');
+    expect(stage.rows[wall + 1].type).not.toBe('wall');
+  });
+
+  it('stage 2 runs top right to bottom left on j and h', () => {
+    const stage = buildStage(2, { fromBottom: true, startCol: 4 });
+    expect(stage.keys).toEqual(['j', 'h']);
+    expect(stage.startRow).toBe(0);
+    expect(stage.startCol).toBe(COLS - 1);
+    expect(stage.pad).toEqual([0, 3]);
+  });
+
+  it('stage 3 runs bottom left to top right on k and l', () => {
+    const stage = buildStage(3, { startCol: 2 });
+    expect(stage.keys).toEqual(['k', 'l']);
+    expect(stage.startRow).toBe(stage.rows.length - 1);
+    expect(stage.startCol).toBe(2);
+    expect(stage.goalRow).toBe(0);
+    expect(stage.pad).toEqual([COLS - 4, COLS - 1]);
+    expect(buildStage(3, { startCol: 12 }).startCol).toBe(3);
+  });
+
+  it('from stage 4 every key works and direction follows the player', () => {
+    const down = buildStage(4, { fromBottom: false, startCol: 5 });
+    expect(down.keys).toEqual(expect.arrayContaining(['h', 'j', 'k', 'l']));
     expect(down.startRow).toBe(0);
-    expect(down.goalRow).toBe(down.rows.length - 1);
+    expect(down.startCol).toBe(5);
     expect(down.dirKey).toBe('j');
-    expect(down.rows[down.startRow].type).toBe('safe');
-    expect(down.rows[down.goalRow].type).toBe('safe');
+    const up = buildStage(4, { fromBottom: true });
+    expect(up.startRow).toBe(up.rows.length - 1);
+    expect(up.dirKey).toBe('k');
   });
 
-  it('keeps the first three stages free of firewalls and counts', () => {
-    for (const n of [1, 2, 3]) {
-      const stage = buildStage(n, true);
-      expect(stage.relnum).toBe(false);
-      expect(stage.rows.some((r) => r.type === 'wall')).toBe(false);
-    }
+  it('turns on relative numbers at stage 5 and bits at stage 4', () => {
+    expect(buildStage(4).relnum).toBe(false);
+    expect(buildStage(5).relnum).toBe(true);
+    expect(buildStage(3).bits).toHaveLength(0);
+    expect(buildStage(4).bits.length).toBeGreaterThan(0);
   });
 
-  it('introduces relative numbers and a firewall at stage 4', () => {
-    const stage = buildStage(4, false);
-    expect(stage.relnum).toBe(true);
-    expect(stage.rows.some((r) => r.type === 'wall')).toBe(true);
+  it('stage 7 stands a firewall upright with the pad on the far side', () => {
+    const left = buildStage(7, { startCol: 2 });
+    expect(left.vwall).toEqual({ col: 9, thick: 2 });
+    expect(left.pad).toEqual([COLS - 4, COLS - 1]);
+    const right = buildStage(7, { startCol: 14 });
+    expect(right.vwall).toEqual({ col: 6, thick: 2 });
+    expect(right.pad).toEqual([0, 3]);
   });
 
   it('builds playable stages far into the game', () => {
     for (let n = 1; n <= 40; n++) {
-      const stage = buildStage(n, n % 2 === 1);
-      expect(stage.rows.length).toBeLessThanOrEqual(13);
-      for (const row of stage.rows) {
-        if (row.type !== 'road') {
-          continue;
+      for (const startCol of [0, 8, 16]) {
+        const stage = buildStage(n, { fromBottom: n % 2 === 1, startCol });
+        expect(stage.rows.length).toBeLessThanOrEqual(13);
+        expect(stage.rows[stage.startRow].type).toBe('safe');
+        expect(stage.rows[stage.goalRow].type).toBe('safe');
+        for (const row of stage.rows) {
+          if (row.type !== 'road') {
+            continue;
+          }
+          expect(row.cars.length).toBeGreaterThan(0);
+          // every road leaves a gap wide enough to stand in
+          const covered = row.cars.reduce((sum, car) => sum + car.len, 0);
+          expect(PERIOD - covered).toBeGreaterThanOrEqual(row.cars.length * 3);
         }
-        expect(row.cars.length).toBeGreaterThan(0);
-        // every road leaves a gap wide enough to stand in
-        const covered = row.cars.reduce((sum, car) => sum + car.len, 0);
-        expect(PERIOD - covered).toBeGreaterThanOrEqual(row.cars.length * 3);
-      }
-      for (const bit of stage.bits) {
-        expect(stage.rows[bit.row].type).toBe('road');
-        expect(bit.col).toBeGreaterThanOrEqual(0);
-        expect(bit.col).toBeLessThan(COLS);
+        const band = stage.vwall;
+        if (band) {
+          // the player never starts inside the band, and the pad is beyond it
+          const inBand = (c) => c >= band.col && c < band.col + band.thick;
+          expect(inBand(stage.startCol)).toBe(false);
+          expect(band.thick).toBeLessThan(MAX_LEAP);
+          const side = (c) => Math.sign(c - band.col);
+          expect(side(stage.pad[0])).not.toBe(side(stage.startCol));
+        }
+        for (const bit of stage.bits) {
+          expect(stage.rows[bit.row].type).toBe('road');
+          expect(bit.col).toBeGreaterThanOrEqual(0);
+          expect(bit.col).toBeLessThan(COLS);
+          if (band) {
+            expect(bit.col < band.col || bit.col >= band.col + band.thick).toBe(
+              true
+            );
+          }
+        }
       }
     }
   });
@@ -160,7 +215,7 @@ describe('resolveMove', () => {
       row: 0,
       distance: 4,
     });
-    expect(resolveMove(stage, { row: 5, col: 8 }, 'l', 50)).toMatchObject({
+    expect(resolveMove(stage, { row: 5, col: 14 }, 'l', 5)).toMatchObject({
       col: COLS - 1,
     });
     expect(resolveMove(stage, { row: 5, col: 8 }, '0')).toMatchObject({
@@ -194,7 +249,7 @@ describe('resolveMove', () => {
   it('never builds a firewall too thick to leap', () => {
     for (let n = 1; n <= 60; n++) {
       let run = 0;
-      for (const row of buildStage(n, true).rows) {
+      for (const row of buildStage(n).rows) {
         run = row.type === 'wall' ? run + 1 : 0;
         expect(run).toBeLessThan(MAX_LEAP);
       }
@@ -224,6 +279,95 @@ describe('leapNeeded', () => {
   it('is 0 for sideways keys and at the end of the file', () => {
     expect(leapNeeded(stage, { row: 4, col: 0 }, 'h')).toBe(0);
     expect(leapNeeded(stage, { row: 5, col: 0 }, 'j')).toBe(0);
+  });
+});
+
+describe('locked keys', () => {
+  it('refuses keys the stage has not unlocked', () => {
+    const stage = buildStage(1);
+    const pos = { row: 0, col: 8 };
+    expect(resolveMove(stage, pos, 'h')).toMatchObject({ blocked: 'locked' });
+    expect(resolveMove(stage, pos, 'k')).toMatchObject({ blocked: 'locked' });
+    expect(resolveMove(stage, pos, '$')).toMatchObject({ blocked: 'locked' });
+    expect(resolveMove(stage, pos, 'j')).toMatchObject({
+      row: 1,
+      blocked: null,
+    });
+  });
+});
+
+describe('save gates and checkpoints', () => {
+  it('a gate blocks the way until you save on it', () => {
+    const stage = buildStage(1);
+    const gate = stage.rows.findIndex((r) => r.gate);
+    const above = { row: gate - 1, col: 8 };
+    const onGate = { row: gate, col: 8 };
+
+    // you can step onto the gate, but not over or past it
+    expect(resolveMove(stage, above, 'j')).toMatchObject({ row: gate });
+    expect(resolveMove(stage, above, 'j', 2)).toMatchObject({
+      blocked: 'gate',
+    });
+    expect(resolveMove(stage, onGate, 'j')).toMatchObject({ blocked: 'gate' });
+
+    expect(saveAt(stage, onGate)).toBe('checkpoint');
+    expect(resolveMove(stage, onGate, 'j')).toMatchObject({
+      row: gate + 1,
+      blocked: null,
+    });
+    expect(resolveMove(stage, above, 'j', 2)).toMatchObject({ blocked: null });
+  });
+
+  it('saving only works on safe lines', () => {
+    const stage = fixture();
+    expect(saveAt(stage, { row: 1, col: 0 })).toBe('road');
+    expect(stage.checkpoint).toBeUndefined();
+  });
+
+  it('a hit sends you to the last save, else to the start', () => {
+    const stage = buildStage(1);
+    expect(respawnPoint(stage)).toEqual({ row: 0, col: stage.startCol });
+    const gate = stage.rows.findIndex((r) => r.gate);
+    saveAt(stage, { row: gate, col: 8 });
+    expect(respawnPoint(stage)).toEqual({ row: gate, col: 8 });
+  });
+
+  it('saving on the goal finishes the stage, but only on the pad', () => {
+    const stage = buildStage(2);
+    const goal = stage.goalRow;
+    expect(onPad(stage, { row: goal, col: 2 })).toBe(true);
+    expect(onPad(stage, { row: goal, col: 9 })).toBe(false);
+    expect(onPad(stage, { row: 0, col: 2 })).toBe(false);
+    expect(saveAt(stage, { row: goal, col: 9 })).toBe('offpad');
+    expect(saveAt(stage, { row: goal, col: 2 })).toBe('goal');
+    // without a pad, the whole goal line counts
+    const open = buildStage(4);
+    expect(saveAt(open, { row: open.goalRow, col: 11 })).toBe('goal');
+  });
+});
+
+describe('vertical firewalls', () => {
+  const stage = { ...fixture(), vwall: { col: 9, thick: 2 } };
+
+  it('cannot be stood in, and are crossed with a sideways count', () => {
+    const pos = { row: 5, col: 8 };
+    expect(resolveMove(stage, pos, 'l')).toMatchObject({ blocked: 'wall' });
+    expect(resolveMove(stage, pos, 'l', 2)).toMatchObject({ blocked: 'wall' });
+    expect(resolveMove(stage, pos, 'l', 3)).toMatchObject({
+      col: 11,
+      blocked: null,
+    });
+    expect(leapNeeded(stage, pos, 'l')).toBe(3);
+    expect(leapNeeded(stage, { row: 5, col: 11 }, 'h')).toBe(3);
+    expect(leapNeeded(stage, { row: 5, col: 3 }, 'h')).toBe(1);
+  });
+
+  it('caps sideways leaps too, but not 0 and $', () => {
+    const pos = { row: 5, col: 2 };
+    expect(resolveMove(stage, pos, 'l', MAX_LEAP + 1)).toMatchObject({
+      blocked: 'far',
+    });
+    expect(resolveMove(stage, pos, '$')).toMatchObject({ col: COLS - 1 });
   });
 });
 
