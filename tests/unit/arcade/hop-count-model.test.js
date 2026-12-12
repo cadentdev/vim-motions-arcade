@@ -57,8 +57,8 @@ describe('buildStage', () => {
     expect(stage.startCol).toBe(Math.floor(COLS / 2));
     expect(stage.goalRow).toBe(stage.rows.length - 1);
     expect(stage.pad).toBeNull();
-    // one save gate, and one firewall that needs exactly 2j
-    expect(stage.rows.filter((r) => r.gate)).toHaveLength(1);
+    // two save gates, and one firewall that needs exactly 2j
+    expect(stage.rows.filter((r) => r.gate)).toHaveLength(2);
     const wall = stage.rows.findIndex((r) => r.type === 'wall');
     expect(stage.rows[wall - 1].type).toBe('safe');
     expect(stage.rows[wall + 1].type).not.toBe('wall');
@@ -428,6 +428,28 @@ describe('vertical firewalls', () => {
   });
 });
 
+describe('save gates on every safe line', () => {
+  it('makes every safe line between the ends a gate', () => {
+    for (let n = 1; n <= 30; n++) {
+      const stage = buildStage(n);
+      stage.rows.forEach((row, r) => {
+        const interior = r !== stage.startRow && r !== stage.goalRow;
+        expect(Boolean(row.gate)).toBe(interior && row.type === 'safe');
+      });
+    }
+  });
+
+  it('a spring on an unsaved gate cannot leap until the gate is saved', () => {
+    const stage = buildStage(1);
+    const spring = stage.springs[0];
+    const pos = { row: spring.row, col: spring.col };
+    takeSpring(stage, pos);
+    expect(resolveMove(stage, pos, 'j', 2)).toMatchObject({ blocked: 'gate' });
+    saveAt(stage, pos);
+    expect(resolveMove(stage, pos, 'j', 2)).toMatchObject({ blocked: null });
+  });
+});
+
 describe('springs', () => {
   it('a vertical leap needs a spring, and the spring is spent by the game', () => {
     const stage = buildStage(1);
@@ -438,6 +460,7 @@ describe('springs', () => {
     });
     expect(takeSpring(stage, pos)).toBe(spring);
     expect(takeSpring(stage, pos)).toBeNull();
+    saveAt(stage, pos); // the spring sits on a save gate
     expect(resolveMove(stage, pos, 'j', 2)).toMatchObject({
       row: spring.row + 2,
       blocked: null,

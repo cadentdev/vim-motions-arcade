@@ -58,7 +58,8 @@ export function mulberry32(seed) {
 
 /**
  * The hand-made opening, listed top to bottom between the two end lines.
- * `gate` is a safe line that will not let you past until you save on it.
+ * `safe` and `gate` both make a safe line that will not let you past until
+ * you save on it.
  */
 const HAND_MADE = {
   1: ['road', 'gate', 'road', 'road', 'safe', 'wall', 'road'],
@@ -277,7 +278,9 @@ export function buildStage(n, { fromBottom = true, startCol = 8 } = {}) {
   interior.forEach((type, i) => {
     if (type === 'road') {
       rows.push(buildRoad(n, rand, i));
-    } else if (type === 'gate') {
+    } else if (type === 'gate' || type === 'safe') {
+      // Every safe line in the middle is a save gate: nothing passes it,
+      // on foot or by leap, until the player saves there.
       rows.push({ type: 'safe', gate: true, saved: false });
     } else {
       rows.push({ type });

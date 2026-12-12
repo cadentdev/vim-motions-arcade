@@ -98,9 +98,10 @@ middle on `k`, ring on `l`, pinky on `;`.
 - **Big prompts.** Stage 1 shows the keys to press in large keycaps at each
   new step (`:w` at the save gate, `2j` at the firewall), and the coach line
   becomes a callout that points at the command line.
-- **Saving.** `:w` then `Enter` works on any safe line. It sets the spot a hit
-  sends you back to. On the last line it finishes the stage. Stage 1 has a
-  save gate that will not open until you save, so everyone does it once.
+- **Saving.** Every safe line between the two ends is a save gate. Nothing
+  gets past it, on foot or by leap, until you save there with `:w` then
+  `Enter`. Saving also sets the spot a hit sends you back to. On the last
+  line it finishes the stage.
 - **Modes.** Typing `:` tints the board, freezes the traffic and labels the
   screen COMMAND MODE. The stage clock keeps running, so a quick pinky earns a
   better time bonus.

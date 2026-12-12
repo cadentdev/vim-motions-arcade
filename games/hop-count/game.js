@@ -81,7 +81,7 @@ const LATE_TIPS = [
   (d) =>
     `Don't count lines yourself. The gutter already did: read it, type it, press ${kbd(d)}.`,
   () =>
-    `Every safe line is a save point. ${cmd('w')} there, and a hit costs you less ground.`,
+    `Every safe line is a save gate. It opens on ${cmd('w')}, and a hit then costs you less ground.`,
   () =>
     `Need a breather? ${cmd('help')} pauses. Finished? ${cmd('wq')} saves and quits.`,
   () =>
@@ -102,19 +102,21 @@ function tipFor(stage, pos, commandMode) {
       ? `Last line. Save to finish the stage: ${spell('w')}`
       : `Almost. Get onto the ${kbd(':w')} pad, then save to finish.`;
   }
+  const here = stage.rows[pos.row];
+  if (here.gate && !here.saved) {
+    return stage.n === 1
+      ? `A save gate. Hold ${kbd('Shift')} and tap ${kbd(';')} with your pinky to type ${kbd(':')} then press ${kbd('w')} and ${kbd('Enter')}.`
+      : `A save gate. Nothing gets past it until you save: ${spell('w')}`;
+  }
   if (stage.n === 1) {
-    const row = stage.rows[pos.row];
-    if (row.gate && !row.saved) {
-      return `A save point. Hold ${kbd('Shift')} and tap ${kbd(';')} with your pinky to type ${kbd(':')} then press ${kbd('w')} and ${kbd('Enter')}.`;
+    if (stage.rows[pos.row + 1]?.type === 'wall') {
+      return `Saved, and you picked up a spring. It powers one leap over the firewall: type ${kbd('2')} then ${kbd('j')}.`;
     }
-    if (row.gate) {
+    if (here.gate) {
       return `Saved. A hit now sends you back here, not to the top. Carry on with ${kbd('j')}.`;
     }
     if (pos.row === 0) {
       return `You are in Normal mode: keys are moves. Rest your right index finger on ${kbd('j')} and press it to step down.`;
-    }
-    if (stage.rows[pos.row + 1]?.type === 'wall') {
-      return `You picked up a spring. It powers one leap over the firewall: type ${kbd('2')} then ${kbd('j')}. Save here first if you like: ${spell('w')}`;
     }
     return `Only ${kbd('j')} works here, so it's all timing. Wait for a gap, then go. Each coin is worth 100.`;
   }
@@ -128,7 +130,7 @@ function tipFor(stage, pos, commandMode) {
     case 5:
       return `Step on the spring before the firewall. The gutter now counts lines away from you: read the number on the line you want, type it, then ${kbd(d)}.`;
     case 6:
-      return `Thicker firewalls, each with its own spring. Safe lines are save points: ${cmd('w')} there and a hit costs you less ground.`;
+      return `Thicker firewalls, each with its own spring. Every safe line is a save gate: ${cmd('w')} there and a hit costs you less ground.`;
     case 7:
       return `A firewall standing upright. Sideways counts need no spring: try ${kbd('3')}${kbd('h')} or ${kbd('3')}${kbd('l')}.`;
     default:
@@ -144,12 +146,12 @@ function promptFor(stage, pos) {
       ? { keys: save, label: 'save to finish the stage' }
       : null;
   }
+  const row = stage.rows[pos.row];
+  if (row.gate && !row.saved && stage.n <= 3) {
+    return { keys: save, label: 'save your progress to open the gate' };
+  }
   if (stage.n !== 1) {
     return null;
-  }
-  const row = stage.rows[pos.row];
-  if (row.gate && !row.saved) {
-    return { keys: save, label: 'save your progress to open the gate' };
   }
   if (stage.rows[pos.row + 1]?.type === 'wall') {
     return { keys: ['2', 'j'], label: 'spring loaded: leap over the firewall' };
@@ -436,7 +438,7 @@ export function createHopCount(host, api, params = {}) {
               Type the command, then ${kbd('Enter')} to run it.</p>
             <table>
               <tr><td>${cmd('new')}</td><td>open the stage, start the clock</td></tr>
-              <tr><td>${cmd('w')}</td><td>save, on any safe line</td></tr>
+              <tr><td>${cmd('w')}</td><td>save <small>every safe line is a gate that opens when you save</small></td></tr>
               <tr><td>${cmd('q')}</td><td>close a window, or quit if saved</td></tr>
               <tr><td>${cmd('wq')}</td><td>save your score and quit</td></tr>
               <tr><td>${cmd('q!')}</td><td>quit and throw the score away</td></tr>
