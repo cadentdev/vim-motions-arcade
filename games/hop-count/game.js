@@ -42,7 +42,8 @@ const GUTTER = 2.6; // width of the line-number gutter, in cells
 const RULER = 0.8; // height of the column ruler under the board, in cells
 const START_LIVES = 3;
 const MAX_LIVES = 5;
-const BONUS_SECONDS = 25;
+const TIME_BONUS = 100; // a small bonus: some stages reward patience
+const BONUS_SECONDS = 45; // how long the time bonus takes to run out
 const STEP_TIME = 0.08;
 const LEAP_TIME = 0.17;
 const BEST_KEY = 'vma.hop-count.best';
@@ -585,7 +586,8 @@ export function createHopCount(host, api, params = {}) {
     g.phase = 'clear';
     g.phaseT = 0;
     const timeBonus =
-      Math.round((clamp01(1 - stage.time / BONUS_SECONDS) * 300) / 10) * 10;
+      Math.round((clamp01(1 - stage.time / BONUS_SECONDS) * TIME_BONUS) / 10) *
+      10;
     const par = parKeys(stage);
     const keyBonus = Math.max(0, KEY_BONUS - Math.max(0, g.keys - par) * 20);
     const flawless = g.stageDeaths === 0 ? 100 : 0;

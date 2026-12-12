@@ -115,8 +115,9 @@ middle on `k`, ring on `l`, pinky on `;`.
 - **Coins.** Every road has one coin worth 100, with 300 more for taking them
   all. In stages 1 to 3 the coins mark the route.
 - **Scoring.** 20 for each new line landed on (leapt lines earn nothing) and
-  100 a coin, counted up on the HUD as you go. Finishing a stage adds a time
-  bonus (up to 300), a key bonus (300 at par, less 20 for each motion key over
+  100 a coin, counted up on the HUD as you go. Finishing a stage adds a small
+  time bonus (at most 100, fading over 45 seconds, because some stages
+  reward patience), a key bonus (300 at par, less 20 for each motion key over
   it) and 100 for a clean run. Par is about the fewest keys that take every
   coin, using counts for sideways runs. A tally card counts it all up.
 - **Column ruler.** The bottom edge numbers the columns. From stage 2 it
