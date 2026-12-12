@@ -137,7 +137,8 @@ middle on `k`, ring on `l`, pinky on `;`.
   `:wq` keeps your best score and quits; `:q!` quits and discards it.
 
 Commands, each run with `Enter`: `:new`, `:w`, `:q`, `:wq`, `:q!`, `:h`,
-`:e!` (throw the run away and start over), `:set relativenumber`,
+`:e!` (reload the stage and play it again, during play or from the tally
+card; after a game over it starts a new game), `:set relativenumber`,
 `:set norelativenumber`, and `:set noerrorbells` / `:set errorbells` (or
 `:set noeb` / `:set eb`, or `:set belloff=all` / `:set belloff=`) for sound
 off and on. `ZZ` and `ZQ` work as in vim. `:music` toggles the music; it is

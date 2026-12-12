@@ -443,7 +443,7 @@ export function createHopCount(host, api, params = {}) {
               <tr><td>${cmd('q')}</td><td>close a window, or quit if saved</td></tr>
               <tr><td>${cmd('wq')}</td><td>save your score and quit</td></tr>
               <tr><td>${cmd('q!')}</td><td>quit and throw the score away</td></tr>
-              <tr><td>${cmd('e!')}</td><td>throw this run away, start over</td></tr>
+              <tr><td>${cmd('e!')}</td><td>reload this stage and play it again</td></tr>
               <tr><td>${cmd('set noeb')}</td><td>sound off <small>${kbd(':set eb')} turns it back on</small></td></tr>
             </table>
           </section>
@@ -516,6 +516,7 @@ export function createHopCount(host, api, params = {}) {
 
   function loadStage(n, from) {
     const stage = buildStage(n, from);
+    g.stageStart = { score: g.score, lives: g.lives, from }; // for `:e!`
     g.stage = stage;
     g.stageT = 0;
     g.pos = { row: stage.startRow, col: stage.startCol };
@@ -635,7 +636,7 @@ export function createHopCount(host, api, params = {}) {
           .join('')}
         <tr class="is-total"><td>stage</td><td>${extraLife ? 'extra life' : ''}</td><td data-el="tallyTotal">0</td></tr>
       </table>
-      <p class="is-foot">${kbd('Enter')} next stage</p>`);
+      <p class="is-foot">${kbd('Enter')} next stage &nbsp; ${cmd('e!')} replay this one</p>`);
     ui.message(`"${stage.file}" written`, 'info');
     refreshPrompt();
   }
@@ -714,6 +715,19 @@ export function createHopCount(host, api, params = {}) {
     );
     refreshTip();
     updateHud();
+  }
+
+  /**
+   * `:e!`. Reload the stage as it was first opened: what it earned is taken
+   * back and it starts again from its first line. Lives lost stay lost.
+   */
+  function replayStage() {
+    const start = g.stageStart;
+    g.score = start.score;
+    g.lives = Math.min(g.lives, start.lives);
+    loadStage(g.stage.n, start.from);
+    openStage();
+    ui.message(`"${g.stage.file}" reloaded. The clock is running.`, 'info');
   }
 
   function nextStage() {
@@ -1853,19 +1867,30 @@ export function createHopCount(host, api, params = {}) {
           showHelp();
           return true;
         case 'e':
-          // `:e!` reloads the file as last saved: the run starts over.
-          if (!command.bang && g.phase !== 'over') {
+          // `:e!` reloads the file: this stage starts again. After a game
+          // over there is nothing to reload, so it starts a new game.
+          if (g.phase === 'over') {
+            startGame();
+            return true;
+          }
+          if (!command.bang) {
             audio.error();
             ui.message(
               'E37: No write since last change (add ! to override)',
               'error'
             );
-            setTip(
-              `${cmd('e!')} throws this run away and starts over from stage 1.`
+            setTip(`${cmd('e!')} throws this stage away and starts it again.`);
+            return true;
+          }
+          if (g.phase === 'ready') {
+            audio.nope();
+            ui.message(
+              'Nothing to reload yet. Open the stage with :new',
+              'info'
             );
             return true;
           }
-          startGame();
+          replayStage();
           return true;
         case 'restart': // not a vim command; kept as a quiet alias
           startGame();
@@ -1879,7 +1904,7 @@ export function createHopCount(host, api, params = {}) {
           } else {
             audio.nope();
             ui.message(
-              `"${g.stage.file}" is already open. :e! starts over.`,
+              `"${g.stage.file}" is already open. :e! reloads it.`,
               'info'
             );
           }
