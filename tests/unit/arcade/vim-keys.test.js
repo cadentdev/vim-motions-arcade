@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { VimKeys, parseCommand } from '../../../games/shared/vim-keys.js';
+import {
+  VimKeys,
+  parseCommand,
+  bellSetting,
+} from '../../../games/shared/vim-keys.js';
 
 describe('VimKeys', () => {
   let keys;
@@ -134,6 +138,23 @@ describe('parseCommand', () => {
       name: 'set',
       args: 'relativenumber',
     });
+  });
+
+  it('reads :e! as edit with a bang', () => {
+    expect(parseCommand('e!')).toMatchObject({ name: 'e', bang: true });
+    expect(parseCommand('edit!')).toMatchObject({ name: 'e', bang: true });
+    expect(parseCommand('e')).toMatchObject({ name: 'e', bang: false });
+  });
+
+  it("maps vim's bell options to sound off and on", () => {
+    for (const args of ['noerrorbells', 'noeb', 'belloff=all']) {
+      expect(bellSetting(args)).toBe(false);
+    }
+    for (const args of ['errorbells', 'eb', 'belloff=']) {
+      expect(bellSetting(args)).toBe(true);
+    }
+    expect(bellSetting('relativenumber')).toBeNull();
+    expect(bellSetting('')).toBeNull();
   });
 
   it('keeps unknown commands and tolerates junk', () => {

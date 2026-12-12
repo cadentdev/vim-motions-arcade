@@ -115,8 +115,12 @@ middle on `k`, ring on `l`, pinky on `;`.
   `:wq` keeps your best score and quits; `:q!` quits and discards it.
 
 Commands, each run with `Enter`: `:new`, `:w`, `:q`, `:wq`, `:q!`, `:h`,
-`:restart`, `:mute`, `:music`, `:set relativenumber`,
-`:set norelativenumber`. `ZZ` and `ZQ` work as in vim.
+`:e!` (throw the run away and start over), `:set relativenumber`,
+`:set norelativenumber`, and `:set noerrorbells` / `:set errorbells` (or
+`:set noeb` / `:set eb`, or `:set belloff=all` / `:set belloff=`) for sound
+off and on. `ZZ` and `ZQ` work as in vim. `:music` toggles the music; it is
+the one arcade-only command on show. `:restart` and `:mute` still work as
+quiet aliases but are not taught, because vim has neither.
 
 ### 2. Pellet Maze
 

@@ -6,7 +6,7 @@
  * A screen is `(host, api) => { onEvent, onCommand, setPaused, destroy }`.
  */
 
-import { VimKeys, parseCommand } from './vim-keys.js';
+import { VimKeys, parseCommand, bellSetting } from './vim-keys.js';
 import { ArcadeAudio } from './audio.js';
 
 const ARROW_HINT = 'No arrow keys in here.  h ←   j ↓   k ↑   l →';
@@ -143,6 +143,12 @@ export function boot({ root, screens, start, home = start }) {
     if (cmd.name === 'mute' || cmd.name === 'unmute') {
       audio.setMuted(cmd.name === 'mute' ? !audio.muted : false);
       ui.message(audio.muted ? 'sound off' : 'sound on', 'info');
+      return;
+    }
+    const bells = cmd.name === 'set' ? bellSetting(cmd.args) : null;
+    if (bells !== null) {
+      audio.setMuted(!bells);
+      ui.message(bells ? 'sound on' : 'sound off', 'info');
       return;
     }
     if (cmd.name === 'music') {

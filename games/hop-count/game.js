@@ -440,8 +440,8 @@ export function createHopCount(host, api, params = {}) {
               <tr><td>${cmd('q')}</td><td>close a window, or quit if saved</td></tr>
               <tr><td>${cmd('wq')}</td><td>save your score and quit</td></tr>
               <tr><td>${cmd('q!')}</td><td>quit and throw the score away</td></tr>
-              <tr><td>${cmd('restart')}</td><td>start over from stage 1</td></tr>
-              <tr><td>${cmd('mute')}</td><td>sound off or on</td></tr>
+              <tr><td>${cmd('e!')}</td><td>throw this run away, start over</td></tr>
+              <tr><td>${cmd('set noeb')}</td><td>sound off <small>${kbd(':set eb')} turns it back on</small></td></tr>
             </table>
           </section>
         </div>
@@ -676,7 +676,7 @@ export function createHopCount(host, api, params = {}) {
         <div><dt>best</dt><dd>${g.best.toLocaleString('en-US')}</dd></div>
         <div><dt>stage</dt><dd>${g.stage.n}</dd></div>
       </dl>
-      <p class="is-foot">${kbd('Enter')} play again &nbsp; ${cmd('q')} quit</p>`);
+      <p class="is-foot">${cmd('e!')} play again &nbsp; ${cmd('q')} quit</p>`);
   }
 
   /** Keep the best score. `:q!` skips this, as it would in vim. */
@@ -1620,7 +1620,22 @@ export function createHopCount(host, api, params = {}) {
         case 'help':
           showHelp();
           return true;
-        case 'restart':
+        case 'e':
+          // `:e!` reloads the file as last saved: the run starts over.
+          if (!command.bang && g.phase !== 'over') {
+            audio.error();
+            ui.message(
+              'E37: No write since last change (add ! to override)',
+              'error'
+            );
+            setTip(
+              `${cmd('e!')} throws this run away and starts over from stage 1.`
+            );
+            return true;
+          }
+          startGame();
+          return true;
+        case 'restart': // not a vim command; kept as a quiet alias
           startGame();
           return true;
         case 'new':
@@ -1632,7 +1647,7 @@ export function createHopCount(host, api, params = {}) {
           } else {
             audio.nope();
             ui.message(
-              `"${g.stage.file}" is already open. :restart starts over.`,
+              `"${g.stage.file}" is already open. :e! starts over.`,
               'info'
             );
           }

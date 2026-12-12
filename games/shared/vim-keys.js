@@ -182,7 +182,29 @@ const COMMAND_ALIASES = {
   write: 'w',
   h: 'help',
   help: 'help',
+  e: 'e',
+  edit: 'e',
+  se: 'set',
+  set: 'set',
 };
+
+/**
+ * Read a `:set` argument that switches vim's bells, which the arcade uses for
+ * its sound effects: `noerrorbells` / `noeb` and `belloff=all` silence them,
+ * `errorbells` / `eb` and `belloff=` bring them back.
+ * @param {string} args what follows `:set`
+ * @returns {boolean | null} true for sound on, false for off, null otherwise
+ */
+export function bellSetting(args) {
+  const arg = args.trim().replace(/\s+/g, '');
+  if (['noerrorbells', 'noeb', 'belloff=all'].includes(arg)) {
+    return false;
+  }
+  if (['errorbells', 'eb', 'belloff='].includes(arg)) {
+    return true;
+  }
+  return null;
+}
 
 /**
  * Split an Ex command such as `q!` or `set nomusic` into its parts.
