@@ -1153,6 +1153,34 @@ button {
   color: var(--text);
 }
 
+.hc-card .hc-tally .is-total td:nth-child(2) {
+  font: 600 12px var(--font-mono);
+  color: var(--muted);
+}
+
+.hc-card .hc-tally .is-total span {
+  white-space: nowrap;
+  margin-right: 8px;
+}
+
+.hc-card .hc-tally .is-up {
+  color: var(--mint);
+}
+
+.hc-card .hc-tally .is-down {
+  color: var(--tangerine);
+}
+
+.hc-card .hc-tally .is-prev td {
+  border-bottom: 0;
+  padding-top: 0;
+}
+
+.hc-card .hc-tally .is-prev td:last-child {
+  color: var(--muted);
+  font-weight: 600;
+}
+
 .hc-card .is-foot {
   margin: 0;
   color: var(--text);

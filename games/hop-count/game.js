@@ -47,12 +47,13 @@ const BONUS_SECONDS = 45; // how long the time bonus takes to run out
 const STEP_TIME = 0.08;
 const LEAP_TIME = 0.17;
 const BEST_KEY = 'vma.hop-count.best';
+const STAGES_KEY = 'vma.hop-count.stages';
 const LINE_POINTS = 20; // for each new line landed on; leapt lines earn none
 const COIN_POINTS = 100;
 const ALL_COINS = 300;
 const KEY_BONUS = 300; // at par, less 20 for every key over it
 const TALLY_STEP = 0.38; // seconds between tally rows
-const TALLY_HOLD = 2.4; // seconds the finished tally stays up
+const TALLY_HOLD = 60; // seconds the finished tally waits before moving on
 
 /** What each key does and which finger of the right hand presses it. */
 const KEY_INFO = {
@@ -159,6 +160,24 @@ function promptFor(stage, pos) {
   return null;
 }
 
+/** Each stage's last and best score: `{ [n]: { last, best } }`. */
+function loadStageScores() {
+  try {
+    const scores = JSON.parse(window.localStorage.getItem(STAGES_KEY));
+    return scores && typeof scores === 'object' ? scores : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStageScores(scores) {
+  try {
+    window.localStorage.setItem(STAGES_KEY, JSON.stringify(scores));
+  } catch {
+    // storage can be unavailable; the game works without it
+  }
+}
+
 function loadBest() {
   try {
     return Number(window.localStorage.getItem(BEST_KEY)) || 0;
@@ -260,6 +279,7 @@ export function createHopCount(host, api, params = {}) {
     score: 0,
     lives: START_LIVES,
     best: loadBest(),
+    stageScores: loadStageScores(),
     progress: 0,
     lines: new Set(), // lines landed on this stage
     shownScore: 0, // the HUD counts up towards the score
@@ -623,7 +643,37 @@ export function createHopCount(host, api, params = {}) {
     ];
     const total = rows.reduce((sum, row) => sum + row[2], 0);
     g.lastResult = { file: stage.file, total, extraLife };
-    g.tally = { shown: 0, count: rows.length + 1, total, value: 0 };
+
+    // How this run compares with the last time this stage was finished.
+    const fmt = (v) => v.toLocaleString('en-US');
+    const before = g.stageScores[stage.n];
+    const hasBefore = Number.isFinite(before?.last);
+    let verdict = '';
+    let prevRow = '';
+    if (hasBefore) {
+      const gap = total - before.last;
+      verdict =
+        gap > 0
+          ? `<span class="is-up">▲ ${fmt(gap)} better</span>`
+          : gap < 0
+            ? `<span class="is-down">▼ ${fmt(-gap)} lower</span>`
+            : '<span>same as last time</span>';
+      const best =
+        total > before.best ? 'a new best' : `best ${fmt(before.best)}`;
+      prevRow = `<tr class="is-prev"><td>last time</td><td>${best}</td><td>${fmt(before.last)}</td></tr>`;
+    }
+    g.stageScores[stage.n] = {
+      last: total,
+      best: Math.max(total, hasBefore ? before.best : 0),
+    };
+    saveStageScores(g.stageScores);
+    g.tally = {
+      shown: 0,
+      totalRow: rows.length,
+      count: rows.length + (hasBefore ? 2 : 1),
+      total,
+      value: 0,
+    };
     showCard(`
       <h2>Saved.</h2>
       <p class="is-written">"${stage.file}" written</p>
@@ -634,7 +684,8 @@ export function createHopCount(host, api, params = {}) {
               `<tr><td>${label}</td><td>${detail}</td><td>+${points}</td></tr>`
           )
           .join('')}
-        <tr class="is-total"><td>stage</td><td>${extraLife ? 'extra life' : ''}</td><td data-el="tallyTotal">0</td></tr>
+        <tr class="is-total"><td>stage</td><td>${verdict}${extraLife ? ' <span>extra life</span>' : ''}</td><td data-el="tallyTotal">0</td></tr>
+        ${prevRow}
       </table>
       <p class="is-foot">${kbd('Enter')} next stage &nbsp; ${cmd('e!')} replay this one</p>`);
     ui.message(`"${stage.file}" written`, 'info');
@@ -648,14 +699,14 @@ export function createHopCount(host, api, params = {}) {
     const due = Math.min(t.count, Math.floor(g.phaseT / TALLY_STEP));
     while (t.shown < due) {
       rows[t.shown]?.classList.add('is-on');
-      if (t.shown === t.count - 1 && g.lastResult.extraLife) {
+      if (t.shown === t.totalRow && g.lastResult.extraLife) {
         audio.extraLife();
       } else {
         audio.countTick(t.shown + 1);
       }
       t.shown++;
     }
-    if (t.shown === t.count && t.value !== t.total) {
+    if (t.shown > t.totalRow && t.value !== t.total) {
       const gap = t.total - t.value;
       t.value = calm ? t.total : t.value + Math.ceil(gap * 0.2);
       el.overlay.querySelector('[data-el="tallyTotal"]').textContent =

@@ -120,7 +120,9 @@ middle on `k`, ring on `l`, pinky on `;`.
   time bonus (at most 100, fading over 45 seconds, because some stages
   reward patience), a key bonus (300 at par, less 20 for each motion key over
   it) and 100 for a clean run. Par is about the fewest keys that take every
-  coin, using counts for sideways runs. A tally card counts it all up.
+  coin, using counts for sideways runs. A tally card counts it all up and stays until `Enter` (or a minute
+  passes). If the stage has been finished before, the card also shows the
+  last score, how this one compares, and the best.
 - **Undo.** `u` undoes everything since the last save: you are back on that
   line (or the first line, before any save) and the coins, score and key
   count since then are as they were. Lives lost stay lost and the clock keeps
