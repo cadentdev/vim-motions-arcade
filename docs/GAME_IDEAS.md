@@ -125,6 +125,10 @@ middle on `k`, ring on `l`, pinky on `;`.
   last score, how this one compares, and the best. The last row gives the
   most the stage can pay (every line, every coin, full bonuses) and how far
   off this run was; a run that reaches it is marked `★ perfect`.
+- **Missed a coin.** On the early stages, where some keys are still locked,
+  a coin you step past cannot be reached again. The moment that happens the
+  board prompts `u` and the status line adds `:e!`, so undo is taught when
+  the player wants it.
 - **Undo.** `u` undoes everything since the last save: you are back on that
   line (or the first line, before any save) and the coins, score and key
   count since then are as they were. Lives lost stay lost and the clock keeps

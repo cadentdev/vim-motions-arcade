@@ -358,8 +358,11 @@ export function createHopCount(host, api, params = {}) {
 
   /** The big prompt sits in the half of the board the player is not in. */
   function refreshPrompt() {
-    const p =
-      g.phase === 'playing' && !g.help ? promptFor(g.stage, g.pos) : null;
+    let p = g.phase === 'playing' && !g.help ? promptFor(g.stage, g.pos) : null;
+    if (g.phase === 'playing' && !g.help && g.missHint) {
+      // Ahead of the save prompt: saving here would make the miss permanent.
+      p = { keys: ['u'], label: 'missed a coin: undo back to your last save' };
+    }
     const key = p ? p.keys.join('') + p.label : '';
     el.prompt.classList.toggle('is-low', g.pos.row < g.stage.rows.length / 2);
     if (key === g.promptKey) {
@@ -549,6 +552,8 @@ export function createHopCount(host, api, params = {}) {
     g.lines = new Set([stage.startRow]);
     g.tally = null;
     g.par = parKeys(stage);
+    g.missed = 0;
+    g.missHint = false;
     g.keys = 0;
     g.leaps = 0;
     g.stageDeaths = 0;
@@ -776,6 +781,8 @@ export function createHopCount(host, api, params = {}) {
     g.pendingCount = 0;
     g.dirty = false;
     g.ghosts.length = 0;
+    g.missed = missedCoins();
+    g.missHint = false;
     audio.reveal();
     burst(g.pos.row, g.pos.col, C.mint, 12, 0.8);
     ui.message(
@@ -809,8 +816,10 @@ export function createHopCount(host, api, params = {}) {
   }
 
   function die(car) {
+    g.missHint = false; // respawning puts the coin back in reach
     g.phase = 'dying';
     g.phaseT = 0;
+    refreshPrompt();
     const freeTries = g.stage.n === 1;
     if (!freeTries) {
       g.lives--;
@@ -838,6 +847,8 @@ export function createHopCount(host, api, params = {}) {
     g.invuln = 1.3;
     g.dirty = false;
     g.phase = 'playing';
+    g.missed = missedCoins();
+    g.missHint = false;
     grabSpring();
     ui.message('');
     refreshTip();
@@ -1003,6 +1014,34 @@ export function createHopCount(host, api, params = {}) {
     updateHud();
   }
 
+  /** Coins this stage's keys can no longer reach from where the player is. */
+  function missedCoins() {
+    const { keys, dirKey, bits } = g.stage;
+    const ahead = dirKey === 'j' ? 1 : -1;
+    const canGoBack = keys.includes(dirKey === 'j' ? 'k' : 'j');
+    return bits.filter(
+      (bit) =>
+        !bit.taken &&
+        ((!canGoBack && (bit.row - g.pos.row) * ahead < 0) ||
+          (!keys.includes('l') && bit.col > g.pos.col) ||
+          (!keys.includes('h') && bit.col < g.pos.col))
+    ).length;
+  }
+
+  /** The moment a coin slips out of reach is the moment to teach `u`. */
+  function noteMissed() {
+    const missed = missedCoins();
+    g.missHint = missed > g.missed;
+    g.missed = missed;
+    if (g.missHint) {
+      audio.nope();
+      ui.message(
+        'Missed a coin. u goes back to your last save, :e! + Enter replays the stage.',
+        'info'
+      );
+    }
+  }
+
   /** Standing on a spring charges one leap. */
   function grabSpring() {
     const spring = takeSpring(g.stage, g.pos);
@@ -1031,6 +1070,7 @@ export function createHopCount(host, api, params = {}) {
         float(g.pos.row - 0.6, g.pos.col, `ALL COINS  +${ALL_COINS}`, C.mint);
       }
     }
+    noteMissed();
     grabSpring();
     refreshTip();
   }
