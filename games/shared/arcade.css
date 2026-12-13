@@ -1171,6 +1171,11 @@ button {
   color: var(--tangerine);
 }
 
+.hc-card .hc-tally .is-perfect,
+.hc-card .hc-tally .is-maxed td {
+  color: var(--butter);
+}
+
 .hc-card .hc-tally .is-prev td {
   border-bottom: 0;
   padding-top: 0;

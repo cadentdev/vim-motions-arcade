@@ -117,12 +117,14 @@ middle on `k`, ring on `l`, pinky on `;`.
   all. In stages 1 to 3 the coins mark the route.
 - **Scoring.** 20 for each new line landed on (leapt lines earn nothing) and
   100 a coin, counted up on the HUD as you go. Finishing a stage adds a small
-  time bonus (at most 100, fading over 45 seconds, because some stages
-  reward patience), a key bonus (300 at par, less 20 for each motion key over
+  time bonus (100 in full for the first 15 seconds plus one per par key,
+  then fading over 45 seconds, because some stages reward patience), a key bonus (300 at par, less 20 for each motion key over
   it) and 100 for a clean run. Par is about the fewest keys that take every
   coin, using counts for sideways runs. A tally card counts it all up and stays until `Enter` (or a minute
   passes). If the stage has been finished before, the card also shows the
-  last score, how this one compares, and the best.
+  last score, how this one compares, and the best. The last row gives the
+  most the stage can pay (every line, every coin, full bonuses) and how far
+  off this run was; a run that reaches it is marked `★ perfect`.
 - **Undo.** `u` undoes everything since the last save: you are back on that
   line (or the first line, before any save) and the coins, score and key
   count since then are as they were. Lives lost stay lost and the clock keeps

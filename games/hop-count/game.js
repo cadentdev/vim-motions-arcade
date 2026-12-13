@@ -44,6 +44,8 @@ const START_LIVES = 3;
 const MAX_LIVES = 5;
 const TIME_BONUS = 100; // a small bonus: some stages reward patience
 const BONUS_SECONDS = 45; // how long the time bonus takes to run out
+const BONUS_GRACE = 15; // seconds (plus one a par key) before it starts to
+const FLAWLESS = 100; // for clearing the stage without being hit
 const STEP_TIME = 0.08;
 const LEAP_TIME = 0.17;
 const BEST_KEY = 'vma.hop-count.best';
@@ -546,6 +548,7 @@ export function createHopCount(host, api, params = {}) {
     g.progress = 0;
     g.lines = new Set([stage.startRow]);
     g.tally = null;
+    g.par = parKeys(stage);
     g.keys = 0;
     g.leaps = 0;
     g.stageDeaths = 0;
@@ -607,16 +610,20 @@ export function createHopCount(host, api, params = {}) {
     refreshTip();
   }
 
+  /** Share of the time bonus still on offer: full for a while, then draining. */
+  function timeLeft(stage, par) {
+    const late = stage.time - (BONUS_GRACE + par);
+    return clamp01(1 - Math.max(0, late) / BONUS_SECONDS);
+  }
+
   function stageClear() {
     const stage = g.stage;
     g.phase = 'clear';
     g.phaseT = 0;
-    const timeBonus =
-      Math.round((clamp01(1 - stage.time / BONUS_SECONDS) * TIME_BONUS) / 10) *
-      10;
     const par = parKeys(stage);
+    const timeBonus = Math.round((timeLeft(stage, par) * TIME_BONUS) / 10) * 10;
     const keyBonus = Math.max(0, KEY_BONUS - Math.max(0, g.keys - par) * 20);
-    const flawless = g.stageDeaths === 0 ? 100 : 0;
+    const flawless = g.stageDeaths === 0 ? FLAWLESS : 0;
     const lines = g.lines.size - 1; // the start line is free
     const coins = stage.bits.filter((b) => b.taken).length;
     const allCoins = coins === stage.bits.length ? ALL_COINS : 0;
@@ -644,15 +651,27 @@ export function createHopCount(host, api, params = {}) {
     const total = rows.reduce((sum, row) => sum + row[2], 0);
     g.lastResult = { file: stage.file, total, extraLife };
 
+    // The most this stage can pay: every line landed on, every coin, the
+    // full time bonus, keys at par and no hits.
+    const landable = stage.rows.filter((row) => row.type !== 'wall').length - 1;
+    const max =
+      landable * LINE_POINTS +
+      stage.bits.length * COIN_POINTS +
+      ALL_COINS +
+      TIME_BONUS +
+      KEY_BONUS +
+      FLAWLESS;
+    const perfect = total >= max;
+
     // How this run compares with the last time this stage was finished.
     const fmt = (v) => v.toLocaleString('en-US');
     const before = g.stageScores[stage.n];
     const hasBefore = Number.isFinite(before?.last);
-    let verdict = '';
+    let verdict = perfect ? '<span class="is-perfect">★ perfect</span>' : '';
     let prevRow = '';
     if (hasBefore) {
       const gap = total - before.last;
-      verdict =
+      verdict +=
         gap > 0
           ? `<span class="is-up">▲ ${fmt(gap)} better</span>`
           : gap < 0
@@ -670,7 +689,7 @@ export function createHopCount(host, api, params = {}) {
     g.tally = {
       shown: 0,
       totalRow: rows.length,
-      count: rows.length + (hasBefore ? 2 : 1),
+      count: rows.length + (hasBefore ? 3 : 2),
       total,
       value: 0,
     };
@@ -686,6 +705,7 @@ export function createHopCount(host, api, params = {}) {
           .join('')}
         <tr class="is-total"><td>stage</td><td>${verdict}${extraLife ? ' <span>extra life</span>' : ''}</td><td data-el="tallyTotal">0</td></tr>
         ${prevRow}
+        <tr class="is-prev${perfect ? ' is-maxed' : ''}"><td>maximum</td><td>${perfect ? 'you got every point' : `${fmt(max - total)} still out there`}</td><td>${fmt(max)}</td></tr>
       </table>
       <p class="is-foot">${kbd('Enter')} next stage &nbsp; ${cmd('e!')} replay this one</p>`);
     ui.message(`"${stage.file}" written`, 'info');
@@ -1150,7 +1170,7 @@ export function createHopCount(host, api, params = {}) {
           : g.shownScore + Math.sign(gap) * Math.ceil(Math.abs(gap) * dt * 9);
       el.score.textContent = g.shownScore.toLocaleString('en-US');
     }
-    el.bonus.style.transform = `scaleX(${clamp01(1 - g.stage.time / BONUS_SECONDS)})`;
+    el.bonus.style.transform = `scaleX(${timeLeft(g.stage, g.par)})`;
   }
 
   // ---- drawing -----------------------------------------------------------
