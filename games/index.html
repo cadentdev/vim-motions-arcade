@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vim Motions Arcade</title>
+    <meta
+      name="claude:search"
+      content="Vim Motions Arcade is a set of browser arcade games steered with vim keys instead of arrows. Pick a game from a lobby that works like a vim buffer, then play Hop Count, a road-crossing game in the spirit of Frogger that teaches h j k l and counts like 3k. Dark indigo editor look with a small orange cursor character, synthesized sound and music. Type :q to quit."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,100..800&family=Unbounded:wght@400..900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./shared/arcade.css" />
+  </head>
+  <body>
+    <div id="app" style="height: 100%"></div>
+    <script type="module">
+      import { boot } from './shared/arcade.js';
+      import { createLobby } from './lobby.js';
+      import { GAMES } from './registry.js';
+
+      const screens = { lobby: createLobby };
+      for (const game of GAMES) {
+        if (game.load) {
+          screens[game.id] = async (host, api) =>
+            (await game.load())(host, api);
+        }
+      }
+      boot({
+        root: document.getElementById('app'),
+        screens,
+        start: 'lobby',
+        home: 'lobby',
+      });
+    </script>
+  </body>
+</html>
