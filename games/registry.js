@@ -11,16 +11,18 @@ export const GAMES = [
     load: () => import('./hop-count/game.js').then((m) => m.createHopCount),
   },
   {
+    id: 'ledge-runner',
+    name: 'Ledge Runner',
+    keys: 'w e b, then W E B · counts like 3w',
+    desc: 'Words are ledges and spaces are pits. Jump word to word, then learn why capital W flies over punctuation.',
+    load: () =>
+      import('./ledge-runner/game.js').then((m) => m.createLedgeRunner),
+  },
+  {
     id: 'pellet-maze',
     name: 'Pellet Maze',
     keys: 'h j k l · w b e',
     desc: 'Clear a maze made of words while chasers close in. Word jumps outrun them.',
-  },
-  {
-    id: 'ledge-runner',
-    name: 'Ledge Runner',
-    keys: 'w e b · f t ;',
-    desc: 'A side-scroller where words are platforms and f is your long jump.',
   },
   {
     id: 'column-command',
