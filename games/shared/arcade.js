@@ -6,7 +6,12 @@
  * A screen is `(host, api) => { onEvent, onCommand, setPaused, destroy }`.
  */
 
-import { VimKeys, parseCommand, bellSetting } from './vim-keys.js';
+import {
+  VimKeys,
+  DEFAULT_MOTIONS,
+  parseCommand,
+  bellSetting,
+} from './vim-keys.js';
 import { ArcadeAudio } from './audio.js';
 
 const ARROW_HINT = 'No arrow keys in here.  h ←   j ↓   k ↑   l →';
@@ -94,6 +99,10 @@ export function boot({ root, screens, start, home = start }) {
     },
     /** Type keys on the player's behalf (on-screen buttons). */
     typeKeys,
+    /** A game names the motion keys it uses; the next screen starts afresh. */
+    setMotions(motions) {
+      parser.motions = new Set(motions);
+    },
   };
 
   async function go(name, params = {}) {
@@ -103,6 +112,7 @@ export function boot({ root, screens, start, home = start }) {
       screen = null;
     }
     parser.reset();
+    parser.motions = new Set(DEFAULT_MOTIONS);
     host.innerHTML = '';
     ui.setRight('');
     syncBar();

@@ -56,7 +56,7 @@ There is no build step for the prototypes. Any static file server pointed at
 
 ## The games
 
-Listed in teaching order. Only Hop Count is built.
+Listed in teaching order. Hop Count and Ledge Runner are built.
 
 | #   | Game             | Inspired by     | Skill                               |
 | --- | ---------------- | --------------- | ----------------------------------- |
@@ -159,12 +159,37 @@ A maze made of words. `w`, `b` and `e` jump along a corridor and eat every
 pellet on the way. Chasers move on a clock, so one `w` outruns them where
 `llll` gets caught.
 
-### 3. Ledge Runner
+### 3. Ledge Runner (built)
 
-A long line of text scrolls sideways. Words are platforms and spaces are
-pits. `w` hops to the next platform, `e` runs to its edge, and `f{char}` is a
-long jump to a marked ledge, with `;` to repeat it. Punctuation makes small
-stepping stones, which is how `w` and `W` come to feel different.
+One long line of text scrolls sideways. Words are ledges and spaces are
+pits. The motions follow vim's own rules, so the level design is the lesson:
+punctuation is a small stepping stone that `w` stops on and `W` flies over.
+
+| Stage | Keys      | Layout                                  | Teaches                                 |
+| ----- | --------- | --------------------------------------- | --------------------------------------- |
+| 1     | `w`       | a coin on every first letter            | `w` lands on the start of the next word |
+| 2     | `w` `e`   | hot first letters, coins on last ones   | `e` lands on the end of a word          |
+| 3     | + `b`     | runs right to left, bugs on long words  | `b`, and timing a landing               |
+| 4     | + `h` `l` | fetch a key from the far end, come home | `e` out, `b` back                       |
+| 5     | same      | code, with punctuation stones           | what vim counts as a word; counts: `3w` |
+| 6     | + `W E B` | punctuation burns                       | a WORD only ends at a space             |
+| 7     | all       | right to left, punctuation burns        | `B`                                     |
+| 8+    | all       | generated, longer and faster each time  | speed                                   |
+
+- **Hazards.** Hot letters burn on landing, bugs pace along long words, and
+  from stage 5 an eraser follows from behind and deletes the line. `h` and
+  `l` work, but walking off a ledge is a fall.
+- **Counts.** Small numbers over the next ledges say what to type before
+  the jump key. A count only touches the letter it lands on, so `2w` clears
+  a hot one.
+- **Commands.** The same as Hop Count: `:new` opens the stage, `:w` on the
+  last ledge finishes it (and on a green ledge sets a checkpoint), `u` goes
+  back to the last save, `:e!` replays, `:q` quits.
+- **Scoring.** 100 a coin and 300 for all of them, plus the key, time and
+  clean-run bonuses and the maximum-score row from Hop Count. Par is the
+  true fewest keys for the route, found by searching the line.
+- **Not built yet.** `f t ; ,` long jumps, which were part of the first
+  sketch, are left for a later stage or for Column Command.
 
 ### 4. Column Command
 

@@ -19,6 +19,7 @@ export default defineConfig({
         main: 'index.html',
         arcade: 'games/index.html',
         'hop-count': 'games/hop-count/index.html',
+        'ledge-runner': 'games/ledge-runner/index.html',
       },
     },
   },
